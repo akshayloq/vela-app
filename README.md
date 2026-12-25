@@ -1,5 +1,7 @@
 # Vela App
 
+**Live Demo:** https://akshayloq.github.io/vela-app/
+
 A modern web application starting with an editorial, dual-theme login experience.
 
 > **Status:** Early build — login & authentication UI complete. Core app features coming next!
@@ -19,7 +21,7 @@ A modern web application starting with an editorial, dual-theme login experience
 - [ ] Main dashboard / home screen after login
 - [ ] Real backend authentication (Email/Password + OAuth)
 - [ ] Additional app pages & features (updates tracked in commits)
-- [ ] Live deployment via GitHub Pages
+- [x] Live deployment via GitHub Pages
 
 ## Run Locally
 Double-click `index.html`, or serve with Python:
