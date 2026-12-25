@@ -42,11 +42,20 @@
 
   let data = null;
   let session = null;
+  let isCloud = false;
+  let publicPortalSlug = null;
   let activePage = "overview";
   let roleMode = "freelancer"; // "freelancer" | "client"
   let previewClientId = null;
   let searchQuery = "";
   let filters = { projects: "All", deliverables: "All", invoices: "All" };
+
+  function safeUrl(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    if (/^https?:\/\//i.test(s) || /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(s)) return s;
+    return "";
+  }
 
   const root = () => document.getElementById("studioApp");
   const modalRoot = () => document.getElementById("modalRoot");
@@ -236,7 +245,10 @@
   }
 
   function copyLink(label, slug) {
-    copyText(`${window.location.origin}${window.location.pathname}#${slug}`, `Copied ${label} link!`);
+    const url = slug.startsWith("portal/")
+      ? `${window.location.origin}${window.location.pathname}?portal=${encodeURIComponent(slug.slice(7))}`
+      : `${window.location.origin}${window.location.pathname}#${slug}`;
+    copyText(url, `Copied ${label} link!`);
   }
 
   function downloadFile(filename, content, mime) {
@@ -815,10 +827,14 @@
           </div>
         </div>
 
-        <div class="role-switch" role="group" aria-label="View mode">
-          <button class="role-btn ${roleMode === "freelancer" ? "is-active" : ""}" data-role="freelancer">Freelancer</button>
-          <button class="role-btn ${roleMode === "client" ? "is-active" : ""}" data-role="client">Client View</button>
-        </div>
+        ${
+          publicPortalSlug
+            ? ""
+            : `<div class="role-switch" role="group" aria-label="View mode">
+                 <button class="role-btn ${roleMode === "freelancer" ? "is-active" : ""}" data-role="freelancer">Freelancer</button>
+                 <button class="role-btn ${roleMode === "client" ? "is-active" : ""}" data-role="client">Client View</button>
+               </div>`
+        }
 
         <nav class="studio-nav">
           ${navItems
@@ -834,9 +850,13 @@
         </nav>
 
         <div class="sidebar-footer">
+          <div style="font-size:.69rem;font-weight:600;padding:5px 9px;border-radius:8px;display:flex;align-items:center;gap:6px;background:${isCloud || publicPortalSlug ? "rgba(45,212,167,0.12)" : "var(--surface)"};color:${isCloud || publicPortalSlug ? "var(--accent-success)" : "var(--text-muted)"};border:1px solid ${isCloud || publicPortalSlug ? "rgba(45,212,167,0.28)" : "var(--border)"};">
+            <span style="width:6px;height:6px;border-radius:50%;background:currentColor;"></span>
+            <span>${publicPortalSlug ? "Live Client Portal" : isCloud ? "Cloud Synced (Supabase)" : "Local Mode · Demo Ready"}</span>
+          </div>
           <div class="sidebar-mini-actions">
             <button class="mini-pill-btn" data-toggle-theme>${ICONS.sun} ${theme === "dark" ? "Light" : "Dark"}</button>
-            <button class="mini-pill-btn" data-back-landing title="View public landing & pricing page">Website</button>
+            ${publicPortalSlug ? "" : `<button class="mini-pill-btn" data-back-landing title="View public landing & pricing page">Website</button>`}
           </div>
           <div class="sidebar-user">
             <span class="avatar">${esc(session.initials)}</span>
@@ -844,7 +864,7 @@
               <strong>${esc(session.name)}</strong>
               <span>${esc(session.email)}</span>
             </div>
-            <button class="signout-icon-btn" data-signout title="Sign out" aria-label="Sign out">${ICONS.logout}</button>
+            ${publicPortalSlug ? "" : `<button class="signout-icon-btn" data-signout title="Sign out" aria-label="Sign out">${ICONS.logout}</button>`}
           </div>
         </div>
       </aside>
@@ -920,6 +940,9 @@
       curEl.addEventListener("change", (e) => {
         data.currency = e.target.value;
         saveData();
+        if (isCloud && !publicPortalSlug && window.VelaCloud) {
+          window.VelaCloud.updateSettings(data.settings, data.currency);
+        }
         renderShell();
         toast(`Currency switched to ${data.currency}`, "info");
       });
@@ -942,6 +965,7 @@
         data.settings.tagline = brandForm.tagline.value.trim() || "Client Portal";
         data.settings.businessAddress = brandForm.businessAddress.value.trim();
         saveData();
+        if (isCloud && window.VelaCloud) window.VelaCloud.updateSettings(data.settings, data.currency);
         renderShell();
         toast("Studio branding updated!", "success");
       });
@@ -949,12 +973,23 @@
 
     const logoInput = document.getElementById("logoFileInput");
     if (logoInput) {
-      logoInput.addEventListener("change", (e) => {
+      logoInput.addEventListener("change", async (e) => {
         const file = e.target.files && e.target.files[0];
         if (!file) return;
         if (file.size > 1024 * 1024) {
           toast("Please choose an image under 1MB", "error");
           return;
+        }
+        if (isCloud && window.VelaCloud) {
+          const uploadedUrl = await window.VelaCloud.uploadAssetFile(file);
+          if (uploadedUrl) {
+            data.settings.logoDataUrl = uploadedUrl;
+            await window.VelaCloud.updateSettings(data.settings, data.currency);
+            saveData();
+            renderShell();
+            toast("Logo uploaded to cloud storage!", "success");
+            return;
+          }
         }
         const reader = new FileReader();
         reader.onload = () => {
@@ -972,6 +1007,7 @@
       rmLogo.addEventListener("click", () => {
         data.settings.logoDataUrl = "";
         saveData();
+        if (isCloud && window.VelaCloud) window.VelaCloud.updateSettings(data.settings, data.currency);
         renderShell();
         toast("Logo removed", "info");
       });
@@ -985,6 +1021,7 @@
         data.settings.upiId = payForm.upiId.value.trim();
         data.settings.taxRate = Math.max(0, Math.min(50, Number(payForm.taxRate.value) || 0));
         saveData();
+        if (isCloud && window.VelaCloud) window.VelaCloud.updateSettings(data.settings, data.currency);
         renderShell();
         toast("Payment & tax settings saved!", "success");
       });
@@ -994,11 +1031,19 @@
     if (backForm) {
       backForm.addEventListener("submit", (e) => {
         e.preventDefault();
-        data.settings.supabaseUrl = backForm.supabaseUrl.value.trim();
-        data.settings.supabaseAnonKey = backForm.supabaseAnonKey.value.trim();
+        const url = backForm.supabaseUrl.value.trim();
+        const key = backForm.supabaseAnonKey.value.trim();
+        data.settings.supabaseUrl = url;
+        data.settings.supabaseAnonKey = key;
+        if (window.VelaCloud) window.VelaCloud.saveKeys(url, key);
         saveData();
+        if (url && key) {
+          toast("Supabase connected! Sign out & sign in to sync your live cloud account.", "success", 4500);
+        } else {
+          isCloud = false;
+          toast("Cloud keys cleared — back in Local Mode.", "info");
+        }
         renderShell();
-        toast("Cloud backend keys saved locally", "success");
       });
     }
 
@@ -1087,7 +1132,7 @@
       ${d.previewUrl ? `<img class="lightbox-img" src="${d.previewUrl}" alt="${esc(d.title)}" />` : `<div class="info-strip">External file attached for this deliverable.</div>`}
       <p style="font-size:.85rem;color:var(--text-secondary);margin:14px 0;">${esc(d.note)}</p>
       <div class="modal-actions">
-        ${d.externalUrl ? `<a class="btn-sm-secondary" href="${esc(d.externalUrl)}" target="_blank" rel="noopener">${ICONS.link} Open link</a>` : ""}
+        ${safeUrl(d.externalUrl) ? `<a class="btn-sm-secondary" href="${esc(safeUrl(d.externalUrl))}" target="_blank" rel="noopener">${ICONS.link} Open link</a>` : ""}
         ${d.status !== "Approved" ? `<button class="btn-sm-success" data-approve-del="${esc(d.id)}">${ICONS.check} Approve</button>` : `<span class="status-pill status--approved">Approved</span>`}
       </div>
     `);
@@ -1147,7 +1192,7 @@
       true
     );
 
-    document.getElementById("chatForm").addEventListener("submit", (e) => {
+    document.getElementById("chatForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const text = e.target.message.value.trim();
       if (!text) return;
@@ -1156,6 +1201,12 @@
       p.messages.push({ id: uid("msg"), author, sender, time: "Just now", text });
       logActivity(`${sender} commented on ${p.title}`, "amber");
       saveData();
+      if (publicPortalSlug && window.VelaCloud) {
+        await window.VelaCloud.publicPostMessage(publicPortalSlug, p.id, text);
+      } else if (isCloud && window.VelaCloud) {
+        window.VelaCloud.postMessage(p.id, author, sender, text);
+        window.VelaCloud.logActivity(`${sender} commented on ${p.title}`, "amber");
+      }
       openProjectDrawer(p.id);
       toast("Message sent", "success");
     });
@@ -1210,9 +1261,9 @@
         }
       </div>
       <div class="modal-actions">
-        ${inv.status !== "Paid" && data.settings.paymentLink ? `<a class="btn-sm-secondary" href="${esc(data.settings.paymentLink)}" target="_blank" rel="noopener">Open payment link</a>` : ""}
+        ${inv.status !== "Paid" && safeUrl(data.settings.paymentLink) ? `<a class="btn-sm-secondary" href="${esc(safeUrl(data.settings.paymentLink))}" target="_blank" rel="noopener">Open payment link</a>` : ""}
         <button class="btn-sm-secondary" id="printInvBtn">${ICONS.print} Print / Save PDF</button>
-        ${inv.status !== "Paid" ? `<button class="btn-sm-success" data-pay-inv="${esc(inv.id)}">${ICONS.check} ${roleMode === "client" ? "Mark paid" : "Mark paid"}</button>` : ""}
+        ${inv.status !== "Paid" && !publicPortalSlug ? `<button class="btn-sm-success" data-pay-inv="${esc(inv.id)}">${ICONS.check} Mark paid</button>` : ""}
       </div>
     `);
 
@@ -1237,7 +1288,7 @@
       </form>
     `);
 
-    document.getElementById("newProjectForm").addEventListener("submit", (e) => {
+    document.getElementById("newProjectForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const f = e.target;
       const prj = {
@@ -1257,6 +1308,19 @@
         ],
         messages: [{ id: uid("msg"), author: "freelancer", sender: "You", time: "Just now", text: "Welcome to your new project portal!" }]
       };
+      if (isCloud && window.VelaCloud) {
+        try {
+          const res = await window.VelaCloud.createProject(prj);
+          if (res && res.prj) {
+            prj.id = res.prj.id;
+            prj.milestones = res.msRows.map((m) => ({ id: m.id, title: m.title, done: m.done }));
+            window.VelaCloud.logActivity(`Created new project "${prj.title}"`, "blue");
+          }
+        } catch (err) {
+          toast(err.message || "Failed to save project to cloud", "error");
+          return;
+        }
+      }
       data.projects.unshift(prj);
       logActivity(`Created new project "${prj.title}"`, "blue");
       saveData();
@@ -1300,7 +1364,7 @@
       reader.readAsDataURL(file);
     });
 
-    document.getElementById("newDelForm").addEventListener("submit", (e) => {
+    document.getElementById("newDelForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const f = e.target;
       const accents = ["amber", "blue", "emerald", "coral"];
@@ -1317,6 +1381,22 @@
         updatedAt: "Just now",
         note: f.note.value.trim() || "Ready for your review — click Approve or Changes."
       };
+      const fileEl = document.getElementById("delFileInput");
+      const rawFile = fileEl && fileEl.files && fileEl.files[0];
+      if (isCloud && window.VelaCloud) {
+        if (rawFile) {
+          const uploadedUrl = await window.VelaCloud.uploadAssetFile(rawFile);
+          if (uploadedUrl) del.previewUrl = uploadedUrl;
+        }
+        try {
+          const created = await window.VelaCloud.createDeliverable(del);
+          if (created) del.id = created.id;
+          window.VelaCloud.logActivity(`Uploaded ${del.title} (${del.version}) for review`, "blue");
+        } catch (err) {
+          toast(err.message || "Failed to save deliverable", "error");
+          return;
+        }
+      }
       data.deliverables.unshift(del);
       logActivity(`Uploaded ${del.title} (${del.version}) for review`, "blue");
       saveData();
@@ -1345,7 +1425,7 @@
       </form>
     `);
 
-    document.getElementById("newInvForm").addEventListener("submit", (e) => {
+    document.getElementById("newInvForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const f = e.target;
       const amt = Number(f.amountUsd.value) || 0;
@@ -1361,6 +1441,16 @@
         status: "Pending",
         items: [{ desc: f.desc.value.trim(), qty: 1, rateUsd: amt }]
       };
+      if (isCloud && window.VelaCloud) {
+        try {
+          const created = await window.VelaCloud.createInvoice(inv);
+          if (created) inv.id = created.id;
+          window.VelaCloud.logActivity(`Issued ${inv.number} to ${getClient(inv.clientId).company}`, "amber");
+        } catch (err) {
+          toast(err.message || "Failed to save invoice", "error");
+          return;
+        }
+      }
       data.invoices.unshift(inv);
       logActivity(`Issued ${inv.number} to ${getClient(inv.clientId).company}`, "amber");
       saveData();
@@ -1387,7 +1477,7 @@
       </form>
     `);
 
-    document.getElementById("newClientForm").addEventListener("submit", (e) => {
+    document.getElementById("newClientForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const f = e.target;
       const colors = ["amber", "blue", "emerald", "coral"];
@@ -1400,6 +1490,19 @@
         color: colors[data.clients.length % colors.length],
         joined: new Date().toISOString().slice(0, 10)
       };
+      if (isCloud && window.VelaCloud) {
+        try {
+          const created = await window.VelaCloud.createClient(c);
+          if (created) {
+            c.id = created.id;
+            c.portalSlug = created.portal_slug;
+          }
+          window.VelaCloud.logActivity(`Added new client portal: ${c.company}`, "success");
+        } catch (err) {
+          toast(err.message || "Failed to add client", "error");
+          return;
+        }
+      }
       data.clients.unshift(c);
       logActivity(`Added new client portal: ${c.company}`, "success");
       saveData();
@@ -1421,13 +1524,19 @@
         <div class="modal-actions"><button type="button" class="btn-sm-secondary" data-close-modal>Cancel</button><button type="submit" class="btn-sm-danger">Send revision note</button></div>
       </form>
     `);
-    document.getElementById("changesForm").addEventListener("submit", (e) => {
+    document.getElementById("changesForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       d.status = "Changes Requested";
       d.note = e.target.note.value.trim();
       d.updatedAt = "Just now";
       logActivity(`Revision requested on ${d.title}`, "danger");
       saveData();
+      if (publicPortalSlug && window.VelaCloud) {
+        await window.VelaCloud.publicReviewDeliverable(publicPortalSlug, d.id, "Changes Requested", d.note);
+      } else if (isCloud && window.VelaCloud) {
+        window.VelaCloud.updateDeliverable(d.id, "Changes Requested", d.note);
+        window.VelaCloud.logActivity(`Revision requested on ${d.title}`, "danger");
+      }
       closeModal();
       renderShell();
       toast("Revision note saved", "info");
@@ -1580,6 +1689,12 @@
           d.updatedAt = "Just now";
           logActivity(`Approved deliverable: ${d.title} (${d.version})`, "success");
           saveData();
+          if (publicPortalSlug && window.VelaCloud) {
+            window.VelaCloud.publicReviewDeliverable(publicPortalSlug, d.id, "Approved");
+          } else if (isCloud && window.VelaCloud) {
+            window.VelaCloud.updateDeliverable(d.id, "Approved");
+            window.VelaCloud.logActivity(`Approved deliverable: ${d.title} (${d.version})`, "success");
+          }
           closeModal();
           renderShell();
           if (approveBtn.dataset.reopenProject) openProjectDrawer(approveBtn.dataset.reopenProject);
@@ -1598,6 +1713,10 @@
           inv.status = "Paid";
           logActivity(`${inv.number} marked Paid (${money(invoiceGrandTotalUsd(inv))})`, "success");
           saveData();
+          if (isCloud && window.VelaCloud) {
+            window.VelaCloud.markInvoicePaid(inv.id);
+            window.VelaCloud.logActivity(`${inv.number} marked Paid (${money(invoiceGrandTotalUsd(inv))})`, "success");
+          }
           closeModal();
           renderShell();
           toast(`${inv.number} marked Paid!`, "success");
@@ -1609,7 +1728,11 @@
       if (viewInv) { openInvoiceModal(viewInv.dataset.viewInv); return; }
 
       const cpPortal = target.closest("[data-copy-portal]");
-      if (cpPortal) { copyLink("client portal", `portal/${cpPortal.dataset.copyPortal}`); return; }
+      if (cpPortal) {
+        const cli = getClient(cpPortal.dataset.copyPortal);
+        copyLink("client portal", `portal/${cli.portalSlug || cli.id}`);
+        return;
+      }
       const cpDel = target.closest("[data-copy-del]");
       if (cpDel) { copyLink("deliverable", `deliverable/${cpDel.dataset.copyDel}`); return; }
     });
@@ -1630,6 +1753,9 @@
           p.status = "Active";
         }
         saveData();
+        if (isCloud && window.VelaCloud) {
+          window.VelaCloud.toggleMilestone(mId, ms.done, pId, p.status);
+        }
         renderShell();
         openProjectDrawer(pId);
       }
@@ -1640,10 +1766,32 @@
     });
   }
 
-  function openStudio(userSession) {
-    data = loadData();
+  async function openStudio(userSession) {
+    publicPortalSlug = null;
     session = userSession;
     saveSession(session);
+    isCloud = false;
+
+    if (window.VelaCloud && window.VelaCloud.isConfigured()) {
+      try {
+        const sbSession = await window.VelaCloud.getSession();
+        if (sbSession && sbSession.user) {
+          const cloudData = await window.VelaCloud.loadWorkspace(sbSession.user);
+          if (cloudData) {
+            data = cloudData;
+            isCloud = true;
+            session.email = sbSession.user.email || session.email;
+            session.name = (sbSession.user.user_metadata && sbSession.user.user_metadata.full_name) || session.name;
+            session.initials = initials(session.name);
+            saveSession(session);
+          }
+        }
+      } catch (err) {
+        toast("Cloud sync unavailable — using local backup", "error");
+      }
+    }
+
+    if (!data) data = loadData();
     previewClientId = data.clients[0] ? data.clients[0].id : null;
     roleMode = "freelancer";
     activePage = "overview";
@@ -1656,7 +1804,51 @@
     renderShell();
   }
 
-  function closeStudio() {
+  async function openPublicPortal(slug) {
+    if (!window.VelaCloud || !window.VelaCloud.isConfigured()) return false;
+    const payload = await window.VelaCloud.fetchPublicPortal(slug);
+    if (!payload) {
+      toast("Client portal link not found or expired.", "error", 4500);
+      return false;
+    }
+    publicPortalSlug = slug;
+    isCloud = true;
+    data = {
+      currency: payload.currency || "USD",
+      exchangeRates: window.VELA_SEED_DATA.exchangeRates,
+      settings: payload.settings,
+      monthlyRevenueUsd: [],
+      clients: [payload.client],
+      projects: payload.projects || [],
+      deliverables: payload.deliverables || [],
+      invoices: payload.invoices || [],
+      activity: []
+    };
+    session = {
+      name: payload.client.name,
+      email: payload.client.email,
+      initials: initials(payload.client.name),
+      provider: "Portal"
+    };
+    previewClientId = payload.client.id;
+    roleMode = "client";
+    activePage = "overview";
+    bindEvents();
+
+    if (landingEl()) landingEl().hidden = true;
+    authShell().hidden = true;
+    root().hidden = false;
+    document.title = `${payload.client.company} — ${data.settings.studioName}`;
+    renderShell();
+    return true;
+  }
+
+  async function closeStudio() {
+    if (isCloud && window.VelaCloud) {
+      await window.VelaCloud.signOut();
+    }
+    isCloud = false;
+    data = null;
     saveSession(null);
     closeModal();
     root().hidden = true;
@@ -1668,12 +1860,26 @@
     toast("Signed out of Vela Studio", "info");
   }
 
-  function restoreSession() {
+  async function restoreSession() {
+    const params = new URLSearchParams(window.location.search);
+    const slug = params.get("portal");
+    if (slug && window.VelaCloud && window.VelaCloud.isConfigured()) {
+      const ok = await openPublicPortal(slug);
+      if (ok) return;
+    }
+    if (window.VelaCloud && window.VelaCloud.isConfigured()) {
+      const sbSession = await window.VelaCloud.getSession();
+      if (sbSession && sbSession.user) {
+        const name = (sbSession.user.user_metadata && sbSession.user.user_metadata.full_name) || sbSession.user.email.split("@")[0];
+        await openStudio({ name, email: sbSession.user.email, initials: initials(name), provider: "Cloud" });
+        return;
+      }
+    }
     try {
       const raw = localStorage.getItem(STORE_SESSION);
-      if (raw) openStudio(JSON.parse(raw));
+      if (raw) await openStudio(JSON.parse(raw));
     } catch (e) {}
   }
 
-  window.VelaStudio = { open: openStudio, close: closeStudio, restoreSession };
+  window.VelaStudio = { open: openStudio, close: closeStudio, restoreSession, openPublicPortal };
 })();

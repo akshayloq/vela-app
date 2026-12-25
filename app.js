@@ -389,8 +389,8 @@
     });
   }
 
-  /* Show demo signed-in screen */
-  function enterSignedIn({ name, email, provider, isNew }) {
+  /* Show demo or real cloud signed-in workspace */
+  function enterSignedIn({ name, email, provider, isNew, cloudUser }) {
     const displayName =
       (name && name.trim()) ||
       email
@@ -410,7 +410,8 @@
       email,
       provider,
       initials: initials || "VS",
-      isNew: Boolean(isNew)
+      isNew: Boolean(isNew),
+      cloudUserId: cloudUser ? cloudUser.id : null
     };
 
     // Launch full Vela Studio Client Portal when loaded
@@ -462,10 +463,24 @@
       const socialBtn = e.target.closest("[data-provider]");
       if (socialBtn) {
         const provider = socialBtn.dataset.label || socialBtn.dataset.provider;
+        const providerId = socialBtn.dataset.provider;
+        if (window.VelaCloud && window.VelaCloud.isConfigured()) {
+          if (providerId === "apple") {
+            showToast("Enable Apple OAuth in Supabase Auth settings (Google & GitHub work out of the box).", "info", 4200);
+            return;
+          }
+          socialBtn.disabled = true;
+          showToast(`Redirecting to ${provider}…`, "info", 1500);
+          window.VelaCloud.signInOAuth(providerId).then(({ error }) => {
+            socialBtn.disabled = false;
+            if (error) showToast(error.message || "OAuth sign-in failed", "error");
+          });
+          return;
+        }
         const originalHtml = socialBtn.innerHTML;
         socialBtn.disabled = true;
         socialBtn.style.opacity = "0.65";
-        showToast(`Connecting to ${provider}…`, "info", 1200);
+        showToast(`Connecting to ${provider}… (demo mode)`, "info", 1200);
         window.setTimeout(() => {
           socialBtn.disabled = false;
           socialBtn.style.opacity = "";
@@ -582,6 +597,20 @@
 
       writeStore(STORAGE_EMAIL, remember ? email : null);
       setLoading(signInSubmit, true);
+      if (window.VelaCloud && window.VelaCloud.isConfigured()) {
+        window.VelaCloud.signIn(email, password).then(({ data, error }) => {
+          setLoading(signInSubmit, false);
+          if (error) {
+            setFieldError("signinPassword", "signinPasswordError", error.message || "Invalid email or password.");
+            shakeElement(signInForm);
+            return;
+          }
+          const user = data && data.user;
+          const name = (user && user.user_metadata && user.user_metadata.full_name) || "";
+          enterSignedIn({ name, email, provider: "Cloud", isNew: false, cloudUser: user });
+        });
+        return;
+      }
       window.setTimeout(() => {
         setLoading(signInSubmit, false);
         enterSignedIn({ email, provider: "Email", isNew: false });
@@ -622,6 +651,23 @@
       }
 
       setLoading(signUpSubmit, true);
+      if (window.VelaCloud && window.VelaCloud.isConfigured()) {
+        window.VelaCloud.signUp(name, email, password).then(({ data, error }) => {
+          setLoading(signUpSubmit, false);
+          if (error) {
+            setFieldError("signupEmail", "signupEmailError", error.message || "Could not create account.");
+            shakeElement(signUpForm);
+            return;
+          }
+          if (data && !data.session) {
+            showToast("Account created! Check your inbox to verify your email, then sign in.", "success", 5200);
+            switchView("signin");
+            return;
+          }
+          enterSignedIn({ name, email, provider: "Cloud", isNew: true, cloudUser: data && data.user });
+        });
+        return;
+      }
       window.setTimeout(() => {
         setLoading(signUpSubmit, false);
         enterSignedIn({ name, email, provider: "Email", isNew: true });
@@ -660,6 +706,21 @@
         return;
       }
       setLoading(forgotSubmit, true);
+      if (window.VelaCloud && window.VelaCloud.isConfigured()) {
+        window.VelaCloud.resetPassword(email).then(({ error }) => {
+          setLoading(forgotSubmit, false);
+          if (error) {
+            setFieldError("forgotEmail", "forgotEmailError", error.message || "Could not send reset email.");
+            return;
+          }
+          document.getElementById("forgotSentEmail").textContent = email;
+          document.getElementById("forgotFormState").hidden = true;
+          document.getElementById("forgotSentState").hidden = false;
+          startResendCooldown();
+          showToast("Password reset link sent to your email!", "success");
+        });
+        return;
+      }
       window.setTimeout(() => {
         setLoading(forgotSubmit, false);
         document.getElementById("forgotSentEmail").textContent = email;

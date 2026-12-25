@@ -387,8 +387,13 @@
 
   window.VelaLanding = { show: showLanding, openAuth, launchDemo };
 
-  // Boot: show landing only when there's no active studio session
+  // Boot: respect ?portal=<slug> and active sessions before showing landing
   window.addEventListener("DOMContentLoaded", () => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("portal")) {
+      if (landingEl()) landingEl().hidden = true;
+      return;
+    }
     let hasSession = false;
     try { hasSession = Boolean(localStorage.getItem("vela_studio_session_v1")); } catch (e) {}
     if (!hasSession) {
