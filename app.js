@@ -634,7 +634,16 @@
         window.VelaCloud.signIn(email, password).then(({ data, error }) => {
           setLoading(signInSubmit, false);
           if (error) {
-            setFieldError("signinPassword", "signinPasswordError", error.message || "Invalid email or password.");
+            const raw = String(error.message || "");
+            let msg = raw || "Invalid email or password.";
+            if (/email not confirmed/i.test(raw)) {
+              msg = "Your email isn't verified yet — check your inbox (or turn off 'Confirm email' in Supabase Auth settings).";
+            } else if (/rate limit/i.test(raw)) {
+              msg = "Supabase email rate limit reached. Wait a bit, or use Sign in with your verified account.";
+            } else if (/invalid login credentials/i.test(raw)) {
+              msg = "Wrong email or password. Double-check and try again.";
+            }
+            setFieldError("signinPassword", "signinPasswordError", msg);
             shakeElement(signInForm);
             return;
           }
@@ -688,7 +697,14 @@
         window.VelaCloud.signUp(name, email, password).then(({ data, error }) => {
           setLoading(signUpSubmit, false);
           if (error) {
-            setFieldError("signupEmail", "signupEmailError", error.message || "Could not create account.");
+            const raw = String(error.message || "");
+            let msg = raw || "Could not create account.";
+            if (/rate limit/i.test(raw)) {
+              msg = "Email rate limit reached (Supabase free tier allows only a few emails/hour). If you already signed up, check your inbox or wait before retrying — or disable 'Confirm email' / connect custom SMTP in Supabase.";
+            } else if (/already registered|already exists/i.test(raw)) {
+              msg = "An account with this email already exists. Switch to Sign in instead.";
+            }
+            setFieldError("signupEmail", "signupEmailError", msg);
             shakeElement(signUpForm);
             return;
           }
@@ -743,7 +759,11 @@
         window.VelaCloud.resetPassword(email).then(({ error }) => {
           setLoading(forgotSubmit, false);
           if (error) {
-            setFieldError("forgotEmail", "forgotEmailError", error.message || "Could not send reset email.");
+            const raw = String(error.message || "");
+            const msg = /rate limit/i.test(raw)
+              ? "Too many emails sent recently (Supabase free limit). Please wait a few minutes and try again."
+              : raw || "Could not send reset email.";
+            setFieldError("forgotEmail", "forgotEmailError", msg);
             return;
           }
           document.getElementById("forgotSentEmail").textContent = email;
