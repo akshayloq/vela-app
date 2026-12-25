@@ -727,13 +727,13 @@
 
         <div class="panel">
           <div class="panel-head">
-            <div><h2 class="panel-title">Subscription Plan</h2><p class="panel-sub">Current: <strong>${planLabel[st.plan] || st.plan}</strong></p></div>
+            <div><h2 class="panel-title">Subscription Plan</h2><p class="panel-sub">Current: <strong>${planLabel[st.plan] || st.plan}</strong>${isCloud ? " · Verified Card &amp; UPI Billing" : " · Demo Preview"}</p></div>
           </div>
           <div class="plan-pill-row">
             ${[
-              ["starter", "Starter", "$0 / mo"],
-              ["pro", "Pro Studio", "$19 / mo"],
-              ["agency", "Agency", "$49 / mo"]
+              ["starter", "Starter", "Free forever"],
+              ["pro", "Pro Studio", "₹1,599 / $19 mo"],
+              ["agency", "Agency", "₹4,116 / $49 mo"]
             ]
               .map(
                 ([id, name, price]) => `
@@ -743,7 +743,19 @@
               )
               .join("")}
           </div>
-          <p style="font-size:.76rem;color:var(--text-muted);margin:14px 0 0;">Connect Stripe/Razorpay subscriptions later to automate real SaaS billing.</p>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px;">
+            <span class="status-pill status--blue">UPI · GPay · PhonePe · Paytm</span>
+            <span class="status-pill status--completed">Cards · Visa · Mastercard · RuPay</span>
+          </div>
+          ${
+            isCloud && st.plan !== "agency"
+              ? `<div style="margin-top:14px;">
+                   <button type="button" class="btn-sm-primary" data-upgrade-plan="${st.plan === "pro" ? "agency" : "pro"}">
+                     Upgrade with Card / UPI →
+                   </button>
+                 </div>`
+              : `<p style="font-size:.76rem;color:var(--text-muted);margin:12px 0 0;">${isCloud ? "You're on the top Agency plan." : "Sign in to your cloud studio to pay via live Card / UPI checkout."}</p>`
+          }
         </div>
 
         <div class="panel">
@@ -1083,6 +1095,180 @@
       <div class="modal-backdrop ${isDrawer ? "is-drawer" : ""}" data-modal-backdrop>
         <div class="modal-card" role="dialog" aria-modal="true">${html}</div>
       </div>`;
+  }
+
+  function openUpgradeModal(defaultPlan = "pro") {
+    let selPlan = defaultPlan === "agency" ? "agency" : "pro";
+    let selCycle = "monthly";
+    let selCur = data.currency === "USD" ? "USD" : "INR";
+
+    const prices = {
+      pro: { monthly: { INR: "₹1,599", USD: "$19" }, yearly: { INR: "₹15,350", USD: "$182" } },
+      agency: { monthly: { INR: "₹4,116", USD: "$49" }, yearly: { INR: "₹39,514", USD: "$470" } }
+    };
+
+    const draw = () => {
+      const label = prices[selPlan][selCycle][selCur];
+      showModal(`
+        <div class="modal-head">
+          <div>
+            <div class="card-eyebrow">Secure Checkout · Razorpay</div>
+            <h2>Upgrade to ${selPlan === "agency" ? "Agency" : "Pro Studio"}</h2>
+          </div>
+          <button class="modal-close" data-close-modal aria-label="Close">${ICONS.close}</button>
+        </div>
+        <div class="modal-form">
+          <div class="modal-grid-2">
+            <button type="button" class="plan-choice ${selPlan === "pro" ? "is-active" : ""}" data-chk-plan="pro">
+              <strong>Pro Studio</strong><span>Unlimited clients &amp; branding</span>
+            </button>
+            <button type="button" class="plan-choice ${selPlan === "agency" ? "is-active" : ""}" data-chk-plan="agency">
+              <strong>Agency</strong><span>8 seats + white-label domain</span>
+            </button>
+          </div>
+          <div class="modal-grid-2">
+            <div class="lp-bill-toggle" style="width:100%;justify-content:center;">
+              <button type="button" class="${selCycle === "monthly" ? "is-active" : ""}" data-chk-cycle="monthly" style="flex:1">Monthly</button>
+              <button type="button" class="${selCycle === "yearly" ? "is-active" : ""}" data-chk-cycle="yearly" style="flex:1">Yearly -20%</button>
+            </div>
+            <div class="lp-bill-toggle" style="width:100%;justify-content:center;">
+              <button type="button" class="${selCur === "INR" ? "is-active" : ""}" data-chk-cur="INR" style="flex:1">INR ₹ (UPI+Card)</button>
+              <button type="button" class="${selCur === "USD" ? "is-active" : ""}" data-chk-cur="USD" style="flex:1">USD $ (Card)</button>
+            </div>
+          </div>
+          <div class="info-strip" style="display:flex;align-items:center;justify-content:space-between;">
+            <div>
+              <strong style="color:var(--text-primary);font-size:1.15rem;">${label}</strong>
+              <span style="font-size:.76rem;color:var(--text-muted)"> / ${selCycle === "yearly" ? "year" : "month"}</span>
+            </div>
+            <div style="font-size:.72rem;color:var(--accent-success);font-weight:600;">
+              ${selCur === "INR" ? "UPI · Cards · NetBanking" : "International Cards"}
+            </div>
+          </div>
+          <div id="checkoutStatusMsg" style="font-size:.78rem;color:var(--text-muted);line-height:1.45;"></div>
+          <div class="modal-actions">
+            <button type="button" class="btn-sm-secondary" data-close-modal>Cancel</button>
+            <button type="button" class="btn-sm-primary" id="startRzpBtn">Pay ${label} securely →</button>
+          </div>
+        </div>
+      `);
+
+      modalRoot().querySelectorAll("[data-chk-plan]").forEach((b) =>
+        b.addEventListener("click", () => { selPlan = b.dataset.chkPlan; draw(); })
+      );
+      modalRoot().querySelectorAll("[data-chk-cycle]").forEach((b) =>
+        b.addEventListener("click", () => { selCycle = b.dataset.chkCycle; draw(); })
+      );
+      modalRoot().querySelectorAll("[data-chk-cur]").forEach((b) =>
+        b.addEventListener("click", () => { selCur = b.dataset.chkCur; draw(); })
+      );
+
+      document.getElementById("startRzpBtn").addEventListener("click", async () => {
+        const msgEl = document.getElementById("checkoutStatusMsg");
+        const payBtn = document.getElementById("startRzpBtn");
+        payBtn.disabled = true;
+        msgEl.textContent = "Connecting to secure Card + UPI checkout…";
+
+        const { data: ord, error } = await window.VelaCloud.invokeCheckout({
+          action: "create_order",
+          plan: selPlan,
+          billingCycle: selCycle,
+          currency: selCur
+        });
+
+        if (error || !ord || !ord.orderId) {
+          payBtn.disabled = false;
+          msgEl.style.color = "var(--accent-amber)";
+          msgEl.textContent = error || "Add RAZORPAY_KEY_ID & RAZORPAY_KEY_SECRET in Supabase Secrets to activate live Card + UPI checkout.";
+          return;
+        }
+
+        if (typeof window.Razorpay !== "function") {
+          payBtn.disabled = false;
+          msgEl.style.color = "var(--accent-danger)";
+          msgEl.textContent = "Razorpay Checkout script failed to load. Check internet/adblocker and retry.";
+          return;
+        }
+
+        const rzp = new window.Razorpay({
+          key: ord.keyId,
+          amount: ord.amount,
+          currency: ord.currency,
+          name: "Vela Studio",
+          description: `${selPlan.toUpperCase()} (${selCycle}) Subscription`,
+          order_id: ord.orderId,
+          prefill: { name: session.name, email: ord.email || session.email },
+          method: { upi: selCur === "INR", card: true, netbanking: selCur === "INR" },
+          theme: { color: data.settings.accentHex || "#f5b971" },
+          handler: async (response) => {
+            msgEl.textContent = "Verifying payment signature securely…";
+            const { data: ver, error: vErr } = await window.VelaCloud.invokeCheckout({
+              action: "verify_payment",
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature
+            });
+            if (vErr || !ver || !ver.ok) {
+              toast(vErr || "Payment verification failed — contact support.", "error", 5000);
+              payBtn.disabled = false;
+              return;
+            }
+            data.settings.plan = ver.plan;
+            saveData();
+            closeModal();
+            renderShell();
+            toast(`Upgraded to ${ver.plan.toUpperCase()} via Card/UPI!`, "success", 5000);
+          }
+        });
+        rzp.on("payment.failed", (resp) => {
+          payBtn.disabled = false;
+          msgEl.style.color = "var(--accent-danger)";
+          msgEl.textContent = (resp && resp.error && resp.error.description) || "Payment cancelled or failed.";
+        });
+        rzp.open();
+      });
+    };
+
+    draw();
+  }
+
+  function openVerificationGate(user) {
+    root().hidden = false;
+    authShell().hidden = true;
+    if (landingEl()) landingEl().hidden = true;
+    root().innerHTML = `
+      <div style="grid-column:1 / -1;min-height:100dvh;display:grid;place-items:center;padding:24px;background:var(--bg);">
+        <div class="panel" style="max-width:440px;width:100%;text-align:center;padding:34px 28px;">
+          <div class="icon-badge" style="margin:0 auto 16px;">${ICONS.check}</div>
+          <h1 style="margin:0 0 8px;font-size:1.45rem;letter-spacing:-0.025em;">Verify your real email</h1>
+          <p style="margin:0 0 20px;font-size:.88rem;line-height:1.6;color:var(--text-secondary);">
+            We need to confirm <strong>${esc(user.email)}</strong> before unlocking your cloud studio (fake or unverified emails are blocked).
+          </p>
+          <div style="display:flex;flex-direction:column;gap:10px;">
+            <button type="button" class="btn-primary" id="checkVerifiedBtn"><span class="btn-label">I've verified — open studio</span></button>
+            <button type="button" class="btn-secondary" id="resendVerBtn">Resend verification email</button>
+            <button type="button" class="btn-sm-secondary" id="verSignOutBtn" style="justify-content:center;">Sign out</button>
+          </div>
+        </div>
+      </div>`;
+
+    document.getElementById("checkVerifiedBtn").addEventListener("click", async () => {
+      const fresh = await window.VelaCloud.refreshUser();
+      if (fresh && fresh.email_confirmed_at) {
+        toast("Email verified! Opening your studio…", "success");
+        openStudio({ name: (fresh.user_metadata && fresh.user_metadata.full_name) || fresh.email.split("@")[0], email: fresh.email, initials: initials(fresh.email), provider: "Cloud" });
+      } else {
+        toast("Still unverified — click the link in your inbox first.", "info");
+      }
+    });
+
+    document.getElementById("resendVerBtn").addEventListener("click", async () => {
+      const { error } = await window.VelaCloud.resendVerification(user.email);
+      if (error) toast(error.message || "Could not resend email right now.", "error", 4500);
+      else toast("Verification link sent to your email!", "success");
+    });
+
+    document.getElementById("verSignOutBtn").addEventListener("click", () => closeStudio());
   }
 
   function openReminderModal({ client, subject, body }) {
@@ -1598,10 +1784,25 @@
 
       const planBtn = target.closest("[data-select-plan]");
       if (planBtn) {
-        data.settings.plan = planBtn.dataset.selectPlan;
+        const picked = planBtn.dataset.selectPlan;
+        if (isCloud && picked !== data.settings.plan && picked !== "starter") {
+          openUpgradeModal(picked);
+          return;
+        }
+        if (isCloud && picked === "starter" && data.settings.plan !== "starter") {
+          toast("Contact billing to downgrade your active subscription.", "info");
+          return;
+        }
+        data.settings.plan = picked;
         saveData();
         renderShell();
-        toast(`Switched preview plan to ${planBtn.dataset.selectPlan.toUpperCase()}`, "success");
+        toast(`Switched preview plan to ${picked.toUpperCase()}`, "success");
+        return;
+      }
+
+      const upgBtn = target.closest("[data-upgrade-plan]");
+      if (upgBtn) {
+        openUpgradeModal(upgBtn.dataset.upgradePlan);
         return;
       }
 
@@ -1776,6 +1977,11 @@
       try {
         const sbSession = await window.VelaCloud.getSession();
         if (sbSession && sbSession.user) {
+          if (!sbSession.user.email_confirmed_at) {
+            isCloud = true;
+            openVerificationGate(sbSession.user);
+            return;
+          }
           const cloudData = await window.VelaCloud.loadWorkspace(sbSession.user);
           if (cloudData) {
             data = cloudData;

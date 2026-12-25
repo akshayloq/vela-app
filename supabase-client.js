@@ -83,12 +83,46 @@
   async function signUp(name, email, password) {
     const sb = getClient();
     if (!sb) return { error: new Error("Cloud backend not configured.") };
+    const emailRedirectTo = window.location.origin + window.location.pathname;
     const { data, error } = await sb.auth.signUp({
       email,
       password,
-      options: { data: { full_name: name } }
+      options: { data: { full_name: name }, emailRedirectTo }
     });
     return { data, error };
+  }
+
+  async function resendVerification(email) {
+    const sb = getClient();
+    if (!sb) return { error: new Error("Cloud backend not configured.") };
+    const emailRedirectTo = window.location.origin + window.location.pathname;
+    return sb.auth.resend({ type: "signup", email, options: { emailRedirectTo } });
+  }
+
+  async function refreshUser() {
+    const sb = getClient();
+    if (!sb) return null;
+    await sb.auth.refreshSession();
+    const { data } = await sb.auth.getUser();
+    return data && data.user ? data.user : null;
+  }
+
+  /* ---- Razorpay Card + UPI Subscription Checkout (via verified Edge Function) ---- */
+  async function invokeCheckout(payload) {
+    const sb = getClient();
+    if (!sb) return { error: "Cloud backend not connected." };
+    const { data, error } = await sb.functions.invoke("razorpay-checkout", { body: payload });
+    if (error) {
+      let msg = error.message || "Checkout request failed.";
+      try {
+        if (error.context && typeof error.context.json === "function") {
+          const parsed = await error.context.json();
+          if (parsed && parsed.error) msg = parsed.error;
+        }
+      } catch (e) {}
+      return { data: null, error: msg };
+    }
+    return { data, error: null };
   }
 
   async function signIn(email, password) {
@@ -280,6 +314,7 @@
   async function updateSettings(settings, currency) {
     const sb = getClient();
     if (!sb || !activeStudioId) return;
+    // Never send `plan` from the browser — plan upgrades happen strictly via verified checkout trigger.
     await sb.from("studios").update({
       studio_name: settings.studioName,
       tagline: settings.tagline,
@@ -289,7 +324,6 @@
       tax_rate: settings.taxRate,
       upi_id: settings.upiId,
       payment_link: settings.paymentLink,
-      plan: settings.plan,
       currency: currency || "USD",
       updated_at: new Date().toISOString()
     }).eq("id", activeStudioId);
@@ -462,6 +496,9 @@
     getEnabledProviders,
     getSession,
     signUp,
+    resendVerification,
+    refreshUser,
+    invokeCheckout,
     signIn,
     signInOAuth,
     resetPassword,

@@ -342,8 +342,36 @@
     }
   }
 
-  /* Validation helpers */
+  /* Validation helpers + real/disposable email blocker */
   const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  const DISPOSABLE_DOMAINS = new Set([
+    "mailinator.com", "tempmail.com", "temp-mail.org", "10minutemail.com",
+    "guerrillamail.com", "guerrillamailblock.com", "sharklasers.com", "yopmail.com",
+    "yopmail.fr", "trashmail.com", "fakeinbox.com", "throwawaymail.com",
+    "dispostable.com", "maildrop.cc", "getnada.com", "mohmal.com",
+    "burnermail.io", "mailnesia.com", "mintemail.com", "mytemp.email",
+    "emailondeck.com", "spamgourmet.com", "getairmail.com", "tempail.com",
+    "tmpmail.org", "tmpmail.net", "nada.email", "incognitomail.org",
+    "crazymailing.com", "fake.com", "example.com", "example.org",
+    "example.net", "test.com", "testing.com", "asdf.com", "abc.com", "xyz.com"
+  ]);
+
+  function checkRealEmail(email) {
+    if (!email || !EMAIL_RE.test(email)) return "Enter a valid email address (e.g. you@gmail.com).";
+    const parts = email.toLowerCase().split("@");
+    const local = parts[0] || "";
+    const domain = parts[1] || "";
+    if (/\.(test|invalid|example|local|localhost)$/.test(domain)) {
+      return "Please use a real email domain (Gmail, Outlook, company domain, etc.).";
+    }
+    if (DISPOSABLE_DOMAINS.has(domain)) {
+      return "Temporary / fake email addresses are not allowed. Please use your real email.";
+    }
+    if (/^(test|fake|asdf|qwerty|abc|123|temp|spam)$/.test(local) && domain.length < 10) {
+      return "Please enter your real email address to create a studio account.";
+    }
+    return "";
+  }
 
   function setFieldError(inputId, errorId, message) {
     const input = document.getElementById(inputId);
@@ -674,8 +702,9 @@
         setFieldError("signupName", "signupNameError", "Please enter your full name.");
         valid = false;
       }
-      if (!email || !EMAIL_RE.test(email)) {
-        setFieldError("signupEmail", "signupEmailError", "Enter a valid email address.");
+      const realEmailErr = checkRealEmail(email);
+      if (realEmailErr) {
+        setFieldError("signupEmail", "signupEmailError", realEmailErr);
         valid = false;
       }
       if (password.length < 8) {
