@@ -271,7 +271,7 @@
       const total = (i.amountUsd * (1 + tax / 100)).toFixed(2);
       return [i.number, `"${c}"`, i.issueDate, i.dueDate, i.status, i.amountUsd.toFixed(2), tax, total].join(",");
     });
-    downloadFile("vela-studio-invoices.csv", [header.join(","), ...rows].join("\n"), "text/csv;charset=utf-8");
+    downloadFile("vela-workshop-invoices.csv", [header.join(","), ...rows].join("\n"), "text/csv;charset=utf-8");
     toast("Downloaded invoices CSV!", "success");
   }
 
@@ -973,7 +973,7 @@
     if (brandForm) {
       brandForm.addEventListener("submit", (e) => {
         e.preventDefault();
-        data.settings.studioName = brandForm.studioName.value.trim() || "Vela Studio";
+        data.settings.studioName = brandForm.studioName.value.trim() || "Vela Workshop";
         data.settings.tagline = brandForm.tagline.value.trim() || "Client Portal";
         data.settings.businessAddress = brandForm.businessAddress.value.trim();
         saveData();
@@ -1194,7 +1194,7 @@
           key: ord.keyId,
           amount: ord.amount,
           currency: ord.currency,
-          name: "Vela Studio",
+          name: "Vela Workshop",
           description: `${selPlan.toUpperCase()} (${selCycle}) Subscription`,
           order_id: ord.orderId,
           prefill: { name: session.name, email: ord.email || session.email },
@@ -1808,7 +1808,7 @@
 
       if (target.closest("[data-export-csv]")) { exportInvoicesCsv(); return; }
       if (target.closest("[data-export-json]")) {
-        downloadFile("vela-studio-backup.json", JSON.stringify(data, null, 2), "application/json");
+        downloadFile("vela-workshop-backup.json", JSON.stringify(data, null, 2), "application/json");
         toast("Downloaded workspace backup JSON!", "success");
         return;
       }
@@ -2060,10 +2060,10 @@
     root().hidden = true;
     if (landingEl()) landingEl().hidden = true;
     authShell().hidden = false;
-    document.title = `Sign in — Vela Studio`;
+    document.title = `Sign in — Vela Workshop`;
     const pwd = document.getElementById("signinPassword");
     if (pwd) pwd.value = "";
-    toast("Signed out of Vela Studio", "info");
+    toast("Signed out of Vela Workshop", "info");
   }
 
   async function restoreSession() {

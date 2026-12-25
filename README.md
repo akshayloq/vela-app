@@ -1,4 +1,4 @@
-# Vela Studio — Freelancer & Agency Client Portal (v2.0)
+# Vela Workshop — Freelancer & Agency Client Portal
 
 **Live Demo:** https://akshayloq.github.io/vela-app/
 
@@ -14,7 +14,7 @@ A calm, premium **Client Portal SaaS** for freelancers, designers, video editors
 ### 2. Editorial Auth Flow
 - Sign In, Create Account (with 4-segment password strength meter), Forgot Password (with 30s resend countdown), Caps Lock indicator, show/hide toggle, and seamless session restore.
 
-### 3. Vela Studio Client Portal (6 Full Screens)
+### 3. Vela Workshop Client Portal (6 Full Screens)
 - **Overview Dashboard** — Live KPI cards, 6-month revenue bar chart, Needs Attention action queue with 1-click Approve & Remind buttons, Active Projects table, and Activity timeline.
 - **Projects & Milestones Drawer** — Status filters, live search, slide-over drawer with interactive milestones (auto-recalculates % & Completed status), linked deliverables, and live **Client ↔ Freelancer Message Thread**.
 - **Deliverables & Approvals Hub** — Attach **real local preview images** (lightbox zoom preview) or external **Figma / Drive / Loom URLs**, version tags, 1-click Approve, Request Changes modal with notes, and client reminders.
@@ -26,7 +26,7 @@ A calm, premium **Client Portal SaaS** for freelancers, designers, video editors
 
 ## Roadmap
 - [x] Editorial dual-theme login, sign-up & forgot-password UI
-- [x] Rebrand to **Vela Studio** (`config.js`)
+- [x] Rebrand to **Vela Workshop** (`config.js`)
 - [x] Full interactive Client Portal MVP (`localStorage` persisted)
 - [x] Public SaaS Landing & Pricing Page (Monthly/Yearly + USD/INR)
 - [x] White-label branding (logo upload, custom name, accent color)

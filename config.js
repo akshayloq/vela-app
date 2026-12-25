@@ -1,10 +1,10 @@
 /**
- * Central branding & copy configuration for Vela Studio.
+ * Central branding & copy configuration for Vela Workshop.
  * Edit this single file to customize name, tagline, hero copy, and links.
  */
 window.APP_CONFIG = {
-  brandName: "Vela",
-  brandTagline: "Studio",
+  brandName: "Vela Workshop",
+  brandTagline: "Client Portal",
   defaultTheme: "dark", // "dark" or "light"
 
   hero: {
@@ -34,22 +34,22 @@ window.APP_CONFIG = {
 
   copy: {
     signIn: {
-      heading: "Sign in to Vela Studio",
+      heading: "Sign in to Vela Workshop",
       subheading: "Manage clients, deliverable approvals, and invoices in one place.",
-      submitLabel: "Enter studio",
-      switchPrompt: "New to Vela Studio?",
+      submitLabel: "Enter workshop",
+      switchPrompt: "New to Vela Workshop?",
       switchAction: "Create an account"
     },
     signUp: {
       heading: "Launch your client portal",
-      subheading: "Set up your studio workspace in seconds — no credit card required.",
-      submitLabel: "Create studio account",
-      switchPrompt: "Already have a studio?",
+      subheading: "Set up your Vela Workshop workspace in seconds — no credit card required.",
+      submitLabel: "Create workshop account",
+      switchPrompt: "Already have a workshop?",
       switchAction: "Sign in"
     },
     forgot: {
       heading: "Reset your password",
-      subheading: "Enter the email linked to your studio account and we'll send a reset link.",
+      subheading: "Enter the email linked to your Vela Workshop account and we'll send a reset link.",
       submitLabel: "Send reset link",
       backLabel: "Back to sign in"
     }
@@ -64,6 +64,6 @@ window.APP_CONFIG = {
   footer: {
     termsUrl: "#terms",
     privacyUrl: "#privacy",
-    copyright: "© 2027 Vela Studio"
+    copyright: "© 2027 Vela Workshop"
   }
 };

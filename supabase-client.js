@@ -175,7 +175,7 @@
       .from("studios")
       .insert({
         owner_id: user.id,
-        studio_name: `${displayName}'s Studio`,
+        studio_name: `${displayName}'s Workshop`,
         tagline: "Client Portal",
         currency: "USD"
       })

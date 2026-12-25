@@ -14,7 +14,7 @@ create extension if not exists pgcrypto;
 create table if not exists public.studios (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid unique not null references auth.users(id) on delete cascade,
-  studio_name text not null default 'Vela Studio',
+  studio_name text not null default 'Vela Workshop',
   tagline text not null default 'Client Portal',
   accent_hex text not null default '#f5b971',
   logo_url text not null default '',

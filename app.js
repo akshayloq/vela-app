@@ -328,10 +328,10 @@
     }
 
     const titleMap = {
-      signin: `Sign in — ${CFG.brandName || "Vela"}`,
-      signup: `Create account — ${CFG.brandName || "Vela"}`,
-      forgot: `Reset password — ${CFG.brandName || "Vela"}`,
-      success: `Welcome — ${CFG.brandName || "Vela"}`
+      signin: `Sign in — ${CFG.brandName || "Vela Workshop"}`,
+      signup: `Create account — ${CFG.brandName || "Vela Workshop"}`,
+      forgot: `Reset password — ${CFG.brandName || "Vela Workshop"}`,
+      success: `Welcome — ${CFG.brandName || "Vela Workshop"}`
     };
     document.title = titleMap[nextView] || document.title;
 
@@ -442,11 +442,11 @@
       cloudUserId: cloudUser ? cloudUser.id : null
     };
 
-    // Launch full Vela Studio Client Portal when loaded
+    // Launch full Vela Workshop Client Portal when loaded
     if (window.VelaStudio && typeof window.VelaStudio.open === "function") {
       window.VelaStudio.open(userSession);
       showToast(
-        isNew ? `Welcome to Vela Studio, ${displayName}!` : `Signed in to Vela Studio`,
+        isNew ? `Welcome to Vela Workshop, ${displayName}!` : `Signed in to Vela Workshop`,
         "success"
       );
       return;

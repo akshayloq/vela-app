@@ -81,11 +81,11 @@
               <path d="M4.5 18.75L12 4.25L19.5 18.75L12 14.35L4.5 18.75Z" fill="currentColor"/>
             </svg>
           </span>
-          <span>Vela Studio</span>
+          <span>Vela Workshop</span>
         </a>
         <nav class="landing-links" aria-label="Landing navigation">
           <a href="#features">Features</a>
-          <a href="#compare">Why Vela</a>
+          <a href="#compare">Why Vela Workshop</a>
           <a href="#pricing">Pricing</a>
           <a href="#faq">FAQ</a>
         </nav>
@@ -123,7 +123,7 @@
           </div>
         </div>
 
-        <div class="lp-visual" aria-label="Vela Studio glass sculpture preview">
+        <div class="lp-visual" aria-label="Vela Workshop glass sculpture preview">
           <img class="lp-img-dark" src="assets/hero-dark.jpg" alt="" />
           <img class="lp-img-light" src="assets/hero-light.jpg" alt="" />
           <div class="lp-visual-scrim"></div>
@@ -198,7 +198,7 @@
         </div>
         <div class="lp-compare">
           <div class="lp-cmp-card">
-            <h3>Before Vela Studio</h3>
+            <h3>Before Vela Workshop</h3>
             <ul class="lp-cmp-list">
               <li><span>×</span> Feedback buried across 140 WhatsApp messages &amp; voice notes</li>
               <li><span>×</span> Clients asking "where is the latest logo v3 file?"</li>
@@ -207,7 +207,7 @@
             </ul>
           </div>
           <div class="lp-cmp-card lp-cmp-card--good">
-            <h3>With Vela Studio</h3>
+            <h3>With Vela Workshop</h3>
             <ul class="lp-cmp-list">
               <li><span style="color:var(--accent-success)">✓</span> One calm portal link with milestones, files &amp; message thread</li>
               <li><span style="color:var(--accent-success)">✓</span> Clear version tags with 1-click Approve / Request Changes</li>
@@ -270,7 +270,7 @@
         <div class="lp-faq">
           <details class="lp-faq-item" open>
             <summary>Can I test the full portal without signing up?<span>+</span></summary>
-            <p>Yes! Click "Explore interactive demo" anywhere on this page to jump straight into Vela Studio with realistic sample clients, projects, deliverables, and printable invoices.</p>
+            <p>Yes! Click "Explore interactive demo" anywhere on this page to jump straight into Vela Workshop with realistic sample clients, projects, deliverables, and printable invoices.</p>
           </details>
           <details class="lp-faq-item">
             <summary>Does it work for Indian and international clients?<span>+</span></summary>
@@ -295,7 +295,7 @@
       </section>
 
       <footer class="lp-footer">
-        <span>© 2027 Vela Studio — Client Portal for Freelancers &amp; Agencies</span>
+        <span>© 2027 Vela Workshop — Client Portal for Freelancers &amp; Agencies</span>
         <div style="display:flex;gap:16px">
           <a href="#features">Features</a>
           <a href="#pricing">Pricing</a>
@@ -309,7 +309,7 @@
     if (landingEl()) landingEl().hidden = false;
     if (authEl()) authEl().hidden = true;
     if (studioEl()) studioEl().hidden = true;
-    document.title = "Vela Studio — Client Portals for Freelancers & Agencies";
+    document.title = "Vela Workshop — Client Portals for Freelancers & Agencies";
     renderLanding();
     window.scrollTo({ top: 0, behavior: "instant" });
   }
@@ -331,10 +331,10 @@
     if (authEl()) authEl().hidden = true;
     if (window.VelaStudio && typeof window.VelaStudio.open === "function") {
       window.VelaStudio.open({
-        name: "Akshay Studio",
-        email: "demo@velastudio.app",
+        name: "Vela Workshop",
+        email: "demo@velaworkshop.app",
         provider: "Demo",
-        initials: "AS",
+        initials: "VW",
         isNew: false
       });
       if (window.VelaUI) window.VelaUI.showToast("Live demo loaded — try Client View & Settings!", "success");

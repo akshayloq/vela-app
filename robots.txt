@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://akshayloq.github.io/vela-app/sitemap.xml

@@ -5,14 +5,14 @@
 window.VELA_SEED_DATA = {
   currency: "USD",
   settings: {
-    studioName: "Vela Studio",
+    studioName: "Vela Workshop",
     tagline: "Client Portal",
     accentHex: "#f5b971",
     logoDataUrl: "",
     businessAddress: "Indiranagar, Bengaluru · Remote Worldwide",
     taxRate: 0,
-    upiId: "velastudio@upi",
-    paymentLink: "https://razorpay.me/@velastudio",
+    upiId: "velaworkshop@upi",
+    paymentLink: "https://razorpay.me/@velaworkshop",
     plan: "pro",
     supabaseUrl: "",
     supabaseAnonKey: ""
