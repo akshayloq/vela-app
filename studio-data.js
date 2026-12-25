@@ -4,6 +4,19 @@
  */
 window.VELA_SEED_DATA = {
   currency: "USD",
+  settings: {
+    studioName: "Vela Studio",
+    tagline: "Client Portal",
+    accentHex: "#f5b971",
+    logoDataUrl: "",
+    businessAddress: "Indiranagar, Bengaluru · Remote Worldwide",
+    taxRate: 0,
+    upiId: "velastudio@upi",
+    paymentLink: "https://razorpay.me/@velastudio",
+    plan: "pro",
+    supabaseUrl: "",
+    supabaseAnonKey: ""
+  },
   exchangeRates: {
     USD: { symbol: "$", rate: 1, locale: "en-US", label: "USD $" },
     INR: { symbol: "₹", rate: 84, locale: "en-IN", label: "INR ₹" },
@@ -23,6 +36,7 @@ window.VELA_SEED_DATA = {
       name: "Meera Nair",
       company: "Kova Coffee Co.",
       email: "meera@kovacoffee.in",
+      phone: "919876543210",
       color: "amber",
       joined: "2026-08-12"
     },
@@ -31,6 +45,7 @@ window.VELA_SEED_DATA = {
       name: "Daniel Park",
       company: "Nori Labs",
       email: "daniel@norilabs.io",
+      phone: "14155550192",
       color: "blue",
       joined: "2026-09-24"
     },
@@ -39,6 +54,7 @@ window.VELA_SEED_DATA = {
       name: "Hannah Brooks",
       company: "Sora Wellness",
       email: "hannah@sorawellness.co",
+      phone: "447700900412",
       color: "emerald",
       joined: "2026-10-30"
     },
@@ -47,6 +63,7 @@ window.VELA_SEED_DATA = {
       name: "Kabir Mehta",
       company: "Arden Studio",
       email: "kabir@ardenstudio.design",
+      phone: "919811223344",
       color: "coral",
       joined: "2026-07-05"
     }

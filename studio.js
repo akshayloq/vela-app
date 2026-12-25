@@ -1,8 +1,10 @@
 /**
- * Vela Studio — Interactive Freelancer Client Portal Engine
- * Features: Overview KPIs & Revenue Chart, Projects & Milestones Drawer,
- * Client Feedback Thread, Deliverables Approval Hub, Invoices + Printable PDF,
- * Clients Directory, Multi-Currency (USD/INR/EUR), and Freelancer/Client Preview Mode.
+ * Vela Studio v2.0 — Complete Interactive Freelancer Client Portal Engine
+ * Includes: Overview KPIs & Revenue Chart, Projects & Milestones Drawer,
+ * Client Feedback Thread, Deliverables Upload + Lightbox Preview,
+ * Invoices + Tax/GST + Printable PDF + Payment Links, WhatsApp/Email Reminders,
+ * Clients Directory, White-Label Branding Settings, CSV/JSON Export,
+ * Supabase Config Readiness, Multi-Currency (USD/INR/EUR), & Client Preview Mode.
  */
 (function () {
   "use strict";
@@ -10,12 +12,21 @@
   const STORE_DATA = "vela_studio_data_v1";
   const STORE_SESSION = "vela_studio_session_v1";
 
+  const ACCENT_SWATCHES = [
+    { hex: "#f5b971", name: "Warm Amber" },
+    { hex: "#60a5fa", name: "Sapphire" },
+    { hex: "#2dd4a7", name: "Emerald" },
+    { hex: "#f47264", name: "Coral" },
+    { hex: "#f472b6", name: "Rose" }
+  ];
+
   const ICONS = {
     overview: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="8" height="8" rx="2" stroke="currentColor" stroke-width="1.7"/><rect x="13" y="3" width="8" height="5" rx="2" stroke="currentColor" stroke-width="1.7"/><rect x="13" y="10" width="8" height="11" rx="2" stroke="currentColor" stroke-width="1.7"/><rect x="3" y="13" width="8" height="8" rx="2" stroke="currentColor" stroke-width="1.7"/></svg>`,
     projects: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2h7.5A2.5 2.5 0 0 1 21 9.5v8A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5v-10Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>`,
     deliverables: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M9 12.2l2.1 2.1L15.4 10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><rect x="3.5" y="4" width="17" height="16" rx="3" stroke="currentColor" stroke-width="1.7"/></svg>`,
     invoices: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M6 3h12a1.5 1.5 0 0 1 1.5 1.5V21l-3-2-3 2-3-2-3 2-1.5-1V4.5A1.5 1.5 0 0 1 6 3Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M9 8h6M9 12h6M9 16h3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`,
     clients: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none"><circle cx="9.5" cy="8.5" r="3.2" stroke="currentColor" stroke-width="1.7"/><path d="M3.5 19c0-3 2.7-5 6-5s6 2 6 5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M16.5 8.5a2.6 2.6 0 0 1 0 5M17.5 14.5c2 .4 3.5 2 3.5 4.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`,
+    settings: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.7"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" stroke="currentColor" stroke-width="1.5"/></svg>`,
     plus: `<svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`,
     search: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.8"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`,
     menu: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`,
@@ -24,7 +35,9 @@
     close: `<svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`,
     link: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.5 1.5M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.5-1.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`,
     print: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M7 9V3h10v6M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2" stroke="currentColor" stroke-width="1.7"/><rect x="7" y="14" width="10" height="7" rx="1" stroke="currentColor" stroke-width="1.7"/></svg>`,
-    check: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M3 8.3l3.1 3.1L13 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+    check: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M3 8.3l3.1 3.1L13 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+    bell: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8ZM13.7 20a2 2 0 0 1-3.4 0" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`,
+    eye: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12Z" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="2.5" stroke="currentColor" stroke-width="1.8"/></svg>`
   };
 
   let data = null;
@@ -33,15 +46,12 @@
   let roleMode = "freelancer"; // "freelancer" | "client"
   let previewClientId = null;
   let searchQuery = "";
-  let filters = {
-    projects: "All",
-    deliverables: "All",
-    invoices: "All"
-  };
+  let filters = { projects: "All", deliverables: "All", invoices: "All" };
 
   const root = () => document.getElementById("studioApp");
   const modalRoot = () => document.getElementById("modalRoot");
   const authShell = () => document.getElementById("authShell");
+  const landingEl = () => document.getElementById("landingPage");
 
   function toast(msg, type = "info") {
     if (window.VelaUI && typeof window.VelaUI.showToast === "function") {
@@ -66,18 +76,33 @@
     return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
   }
 
+  function ensureSettings(obj) {
+    const defaults = clone(window.VELA_SEED_DATA.settings);
+    obj.settings = Object.assign(defaults, obj.settings || {});
+    try {
+      const pickedPlan = localStorage.getItem("vela_selected_plan");
+      if (pickedPlan) {
+        obj.settings.plan = pickedPlan;
+        localStorage.removeItem("vela_selected_plan");
+      }
+    } catch (e) {}
+    return obj;
+  }
+
   function loadData() {
     try {
       const raw = localStorage.getItem(STORE_DATA);
-      if (raw) return JSON.parse(raw);
+      if (raw) return ensureSettings(JSON.parse(raw));
     } catch (e) {}
-    return clone(window.VELA_SEED_DATA);
+    return ensureSettings(clone(window.VELA_SEED_DATA));
   }
 
   function saveData() {
     try {
       localStorage.setItem(STORE_DATA, JSON.stringify(data));
-    } catch (e) {}
+    } catch (e) {
+      toast("Storage nearly full — try smaller logo/image files", "error");
+    }
   }
 
   function saveSession(s) {
@@ -87,8 +112,14 @@
     } catch (e) {}
   }
 
+  function applyBranding() {
+    if (!data || !data.settings) return;
+    const hex = data.settings.accentHex || "#f5b971";
+    document.documentElement.style.setProperty("--accent-amber", hex);
+  }
+
   function getClient(id) {
-    return data.clients.find((c) => c.id === id) || { name: "Unknown", company: "—", email: "", color: "amber" };
+    return data.clients.find((c) => c.id === id) || { name: "Unknown", company: "—", email: "", phone: "", color: "amber" };
   }
 
   function getProject(id) {
@@ -108,6 +139,11 @@
     const cur = data.exchangeRates[data.currency] || data.exchangeRates.USD;
     const val = Math.round((Number(amountUsd) || 0) * cur.rate);
     return `${cur.symbol}${val.toLocaleString(cur.locale)}`;
+  }
+
+  function invoiceGrandTotalUsd(inv) {
+    const taxPct = Number(data.settings.taxRate) || 0;
+    return inv.amountUsd * (1 + taxPct / 100);
   }
 
   function fmtDate(iso) {
@@ -144,6 +180,13 @@
     saveData();
   }
 
+  function studioBrandMarkHtml() {
+    if (data.settings.logoDataUrl) {
+      return `<span class="brand-mark" style="overflow:hidden;padding:0;background:transparent;"><img src="${data.settings.logoDataUrl}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:9px;" /></span>`;
+    }
+    return `<span class="brand-mark"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M4.5 18.75L12 4.25L19.5 18.75L12 14.35L4.5 18.75Z" fill="currentColor"/></svg></span>`;
+  }
+
   /* Scoped lists depending on Freelancer vs Client Preview Mode */
   function scopedProjects() {
     const q = searchQuery.trim().toLowerCase();
@@ -167,11 +210,7 @@
       if (roleMode === "client" && !allowed.has(d.projectId)) return false;
       if (!q) return true;
       const p = getProject(d.projectId);
-      return (
-        d.title.toLowerCase().includes(q) ||
-        d.type.toLowerCase().includes(q) ||
-        (p && p.title.toLowerCase().includes(q))
-      );
+      return d.title.toLowerCase().includes(q) || d.type.toLowerCase().includes(q) || (p && p.title.toLowerCase().includes(q));
     });
   }
 
@@ -181,24 +220,47 @@
       if (roleMode === "client" && inv.clientId !== previewClientId) return false;
       if (!q) return true;
       const c = getClient(inv.clientId);
-      return (
-        inv.number.toLowerCase().includes(q) ||
-        c.company.toLowerCase().includes(q) ||
-        inv.status.toLowerCase().includes(q)
-      );
+      return inv.number.toLowerCase().includes(q) || c.company.toLowerCase().includes(q) || inv.status.toLowerCase().includes(q);
     });
   }
 
-  function copyLink(label, slug) {
-    const url = `${window.location.origin}${window.location.pathname}#${slug}`;
+  function copyText(text, okLabel) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(url).then(
-        () => toast(`Copied ${label} link!`, "success"),
-        () => toast(`Share link ready: #${slug}`, "info")
+      navigator.clipboard.writeText(text).then(
+        () => toast(okLabel, "success"),
+        () => toast(okLabel, "info")
       );
     } else {
-      toast(`Share link ready: #${slug}`, "info");
+      toast(okLabel, "info");
     }
+  }
+
+  function copyLink(label, slug) {
+    copyText(`${window.location.origin}${window.location.pathname}#${slug}`, `Copied ${label} link!`);
+  }
+
+  function downloadFile(filename, content, mime) {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 500);
+  }
+
+  function exportInvoicesCsv() {
+    const header = ["Invoice #", "Client", "Issue Date", "Due Date", "Status", "Subtotal (USD)", "Tax %", "Grand Total (USD)"];
+    const tax = Number(data.settings.taxRate) || 0;
+    const rows = data.invoices.map((i) => {
+      const c = getClient(i.clientId).company.replace(/"/g, '""');
+      const total = (i.amountUsd * (1 + tax / 100)).toFixed(2);
+      return [i.number, `"${c}"`, i.issueDate, i.dueDate, i.status, i.amountUsd.toFixed(2), tax, total].join(",");
+    });
+    downloadFile("vela-studio-invoices.csv", [header.join(","), ...rows].join("\n"), "text/csv;charset=utf-8");
+    toast("Downloaded invoices CSV!", "success");
   }
 
   /* ======================================================================
@@ -211,13 +273,10 @@
     const invoices = scopedInvoices();
 
     const paidTotal = invoices.filter((i) => i.status === "Paid").reduce((s, i) => s + i.amountUsd, 0);
-    const pendingTotal = invoices
-      .filter((i) => i.status === "Pending" || i.status === "Overdue")
-      .reduce((s, i) => s + i.amountUsd, 0);
+    const pendingTotal = invoices.filter((i) => i.status === "Pending" || i.status === "Overdue").reduce((s, i) => s + i.amountUsd, 0);
     const overdueCount = invoices.filter((i) => i.status === "Overdue").length;
     const activeCount = projects.filter((p) => p.status !== "Completed").length;
     const reviewQueue = deliverables.filter((d) => d.status === "Pending Review");
-
     const maxRev = Math.max(...data.monthlyRevenueUsd.map((m) => m.amount), 1);
 
     const kpis =
@@ -229,7 +288,7 @@
             { label: "Awaiting Approval", val: reviewQueue.length, meta: reviewQueue.length ? "Ready for client sign-off" : "Inbox zero", cls: reviewQueue.length ? "kpi-meta--warn" : "kpi-meta--up", icon: ICONS.deliverables }
           ]
         : [
-            { label: "Active Projects", val: activeCount, meta: "In progress with Vela Studio", cls: "", icon: ICONS.projects },
+            { label: "Active Projects", val: activeCount, meta: `With ${data.settings.studioName}`, cls: "", icon: ICONS.projects },
             { label: "Needs Your Review", val: reviewQueue.length, meta: "Click to approve or add notes", cls: reviewQueue.length ? "kpi-meta--warn" : "kpi-meta--up", icon: ICONS.deliverables },
             { label: "Balance Due", val: money(pendingTotal), meta: overdueCount ? "Includes past due invoice" : "No overdue balance", cls: overdueCount ? "kpi-meta--warn" : "", icon: ICONS.invoices },
             { label: "Total Paid", val: money(paidTotal), meta: "Thank you for partnering!", cls: "kpi-meta--up", icon: ICONS.check }
@@ -243,7 +302,10 @@
             <strong>${esc(d.title)} <span style="opacity:.55;font-weight:500">${esc(d.version)}</span></strong>
             <span>${esc((getProject(d.projectId) || {}).title || "")} · Pending Review</span>
           </div>
-          <button class="btn-sm-success" data-approve-del="${esc(d.id)}">${ICONS.check} Approve</button>
+          <div style="display:flex;gap:6px;">
+            ${roleMode === "freelancer" ? `<button class="btn-sm-secondary" data-remind-del="${esc(d.id)}" title="Remind client">${ICONS.bell}</button>` : ""}
+            <button class="btn-sm-success" data-approve-del="${esc(d.id)}">${ICONS.check} Approve</button>
+          </div>
         </div>`
       ),
       ...invoices
@@ -256,7 +318,10 @@
             <strong>${esc(inv.number)} · ${money(inv.amountUsd)}</strong>
             <span>${esc(getClient(inv.clientId).company)} · Due ${fmtDate(inv.dueDate)}</span>
           </div>
-          <button class="btn-sm-secondary" data-view-inv="${esc(inv.id)}">${roleMode === "client" ? "View & Pay" : "Open"}</button>
+          <div style="display:flex;gap:6px;">
+            ${roleMode === "freelancer" ? `<button class="btn-sm-secondary" data-remind-inv="${esc(inv.id)}" title="Send WhatsApp/Email reminder">${ICONS.bell}</button>` : ""}
+            <button class="btn-sm-secondary" data-view-inv="${esc(inv.id)}">${roleMode === "client" ? "View & Pay" : "Open"}</button>
+          </div>
         </div>`
         )
     ].join("");
@@ -267,10 +332,7 @@
           .map(
             (k) => `
           <div class="kpi-card">
-            <div class="kpi-top">
-              <span>${k.label}</span>
-              <span class="kpi-icon">${k.icon}</span>
-            </div>
+            <div class="kpi-top"><span>${k.label}</span><span class="kpi-icon">${k.icon}</span></div>
             <div class="kpi-value">${k.val}</div>
             <div class="kpi-meta ${k.cls}">${k.meta}</div>
           </div>`
@@ -296,9 +358,7 @@
                       return `
                       <div class="rev-col ${i === data.monthlyRevenueUsd.length - 1 ? "is-latest" : ""}">
                         <div class="rev-bar-wrap">
-                          <div class="rev-bar" style="height:${pct}%">
-                            <span class="rev-val">${money(m.amount)}</span>
-                          </div>
+                          <div class="rev-bar" style="height:${pct}%"><span class="rev-val">${money(m.amount)}</span></div>
                         </div>
                         <span class="rev-label">${esc(m.month)}</span>
                       </div>`;
@@ -310,12 +370,12 @@
                 <div class="panel-head">
                   <div>
                     <h2 class="panel-title">Welcome, ${esc(getClient(previewClientId).name)}</h2>
-                    <p class="panel-sub">Your live project portal with ${esc(session.name)}'s studio</p>
+                    <p class="panel-sub">Your live client portal with ${esc(data.settings.studioName)}</p>
                   </div>
                   <span class="status-pill status--completed">Live Portal</span>
                 </div>
                 <p style="font-size:.88rem;line-height:1.65;color:var(--text-secondary);margin:0 0 16px;">
-                  Everything for <strong>${esc(getClient(previewClientId).company)}</strong> lives right here — track milestones, review and approve deliverables in one click, post feedback, and download clean PDF invoices.
+                  Everything for <strong>${esc(getClient(previewClientId).company)}</strong> lives here — track milestones, preview and approve deliverables in one click, post feedback, and download clean PDF invoices.
                 </p>
                 <div style="display:flex;gap:10px;flex-wrap:wrap;">
                   <button class="btn-sm-primary" data-nav="deliverables">Review deliverables</button>
@@ -328,12 +388,10 @@
           <div class="panel-head">
             <div>
               <h2 class="panel-title">Needs Attention</h2>
-              <p class="panel-sub">Pending sign-offs &amp; invoices</p>
+              <p class="panel-sub">Approvals, reminders &amp; invoices</p>
             </div>
           </div>
-          <div class="action-list">
-            ${attentionItems || `<div class="empty-state" style="padding:26px">You're all caught up!</div>`}
-          </div>
+          <div class="action-list">${attentionItems || `<div class="empty-state" style="padding:26px">You're all caught up!</div>`}</div>
         </div>
       </section>
 
@@ -342,20 +400,13 @@
           <div class="panel-head">
             <div>
               <h2 class="panel-title">${roleMode === "client" ? "Your Projects" : "Active Projects"}</h2>
-              <p class="panel-sub">Click any project to check milestones &amp; messages</p>
+              <p class="panel-sub">Click any project for milestones &amp; messages</p>
             </div>
             <button class="btn-sm-secondary" data-nav="projects">All projects</button>
           </div>
           <div class="table-wrap">
             <table class="studio-table">
-              <thead>
-                <tr>
-                  <th>Project</th>
-                  <th>Status</th>
-                  <th>Progress</th>
-                  <th style="text-align:right">Due</th>
-                </tr>
-              </thead>
+              <thead><tr><th>Project</th><th>Status</th><th>Progress</th><th style="text-align:right">Due</th></tr></thead>
               <tbody>
                 ${projects
                   .slice(0, 4)
@@ -364,10 +415,7 @@
                     const c = getClient(p.clientId);
                     return `
                     <tr class="clickable-row" data-open-project="${esc(p.id)}">
-                      <td>
-                        <div style="font-weight:600">${esc(p.title)}</div>
-                        <div style="font-size:.74rem;color:var(--text-muted)">${esc(c.company)}</div>
-                      </td>
+                      <td><div style="font-weight:600">${esc(p.title)}</div><div style="font-size:.74rem;color:var(--text-muted)">${esc(c.company)}</div></td>
                       <td><span class="status-pill ${statusClass(p.status)}">${esc(p.status)}</span></td>
                       <td>
                         <div style="display:flex;align-items:center;gap:8px;">
@@ -398,10 +446,7 @@
                 (a) => `
               <div class="activity-item">
                 <span class="act-dot act-dot--${esc(a.tone)}"></span>
-                <div class="act-meta">
-                  <div>${esc(a.text)}</div>
-                  <span>${esc(a.time)}</span>
-                </div>
+                <div class="act-meta"><div>${esc(a.text)}</div><span>${esc(a.time)}</span></div>
               </div>`
               )
               .join("")}
@@ -414,20 +459,13 @@
   function renderProjects() {
     const statuses = ["All", "Active", "In Review", "Completed"];
     const list = scopedProjects().filter((p) => filters.projects === "All" || p.status === filters.projects);
-
     return `
       <div class="filter-bar">
         <div class="filter-pills">
-          ${statuses
-            .map(
-              (s) =>
-                `<button class="filter-pill ${filters.projects === s ? "is-active" : ""}" data-filter-group="projects" data-filter-val="${s}">${s}</button>`
-            )
-            .join("")}
+          ${statuses.map((s) => `<button class="filter-pill ${filters.projects === s ? "is-active" : ""}" data-filter-group="projects" data-filter-val="${s}">${s}</button>`).join("")}
         </div>
         ${roleMode === "freelancer" ? `<button class="btn-sm-primary" data-modal="new-project">${ICONS.plus} New project</button>` : ""}
       </div>
-
       ${
         list.length
           ? `<div class="card-grid">
@@ -448,15 +486,11 @@
                     <p class="card-desc">${esc(p.description)}</p>
                     <div>
                       <div style="display:flex;justify-content:space-between;font-size:.74rem;color:var(--text-secondary);margin-bottom:6px;">
-                        <span>${doneCount}/${p.milestones.length} milestones</span>
-                        <strong>${pct}%</strong>
+                        <span>${doneCount}/${p.milestones.length} milestones</span><strong>${pct}%</strong>
                       </div>
                       <div class="progress-track"><div class="progress-fill ${pct === 100 ? "progress-fill--done" : ""}" style="width:${pct}%"></div></div>
                     </div>
-                    <div class="card-meta-row">
-                      <span>Due ${fmtDate(p.dueDate)}</span>
-                      <strong>${money(p.budgetUsd)}</strong>
-                    </div>
+                    <div class="card-meta-row"><span>Due ${fmtDate(p.dueDate)}</span><strong>${money(p.budgetUsd)}</strong></div>
                   </article>`;
                 })
                 .join("")}
@@ -468,23 +502,14 @@
 
   function renderDeliverables() {
     const statuses = ["All", "Pending Review", "Changes Requested", "Approved"];
-    const list = scopedDeliverables().filter(
-      (d) => filters.deliverables === "All" || d.status === filters.deliverables
-    );
-
+    const list = scopedDeliverables().filter((d) => filters.deliverables === "All" || d.status === filters.deliverables);
     return `
       <div class="filter-bar">
         <div class="filter-pills">
-          ${statuses
-            .map(
-              (s) =>
-                `<button class="filter-pill ${filters.deliverables === s ? "is-active" : ""}" data-filter-group="deliverables" data-filter-val="${s}">${s}</button>`
-            )
-            .join("")}
+          ${statuses.map((s) => `<button class="filter-pill ${filters.deliverables === s ? "is-active" : ""}" data-filter-group="deliverables" data-filter-val="${s}">${s}</button>`).join("")}
         </div>
         ${roleMode === "freelancer" ? `<button class="btn-sm-primary" data-modal="new-deliverable">${ICONS.plus} Upload deliverable</button>` : ""}
       </div>
-
       ${
         list.length
           ? `<div class="card-grid">
@@ -495,8 +520,11 @@
                   return `
                   <article class="deliverable-card">
                     <div class="del-preview del-preview--${esc(d.accent || "amber")}">
-                      <span class="version-tag">${esc(d.version)}</span>
-                      <span class="del-type">${esc(d.type)}</span>
+                      ${d.previewUrl ? `<img class="del-preview-img" src="${d.previewUrl}" alt="" />` : ""}
+                      <div class="del-preview-overlay">
+                        <span class="version-tag">${esc(d.version)}</span>
+                        <span class="del-type" style="${d.previewUrl ? "background:rgba(9,9,11,0.72);color:#fff;padding:3px 8px;border-radius:6px;width:fit-content;" : ""}">${esc(d.type)}</span>
+                      </div>
                     </div>
                     <div class="card-head-row">
                       <div>
@@ -507,13 +535,15 @@
                     </div>
                     <p class="card-desc">${esc(d.note)}</p>
                     <div class="del-actions">
+                      ${d.previewUrl || d.externalUrl ? `<button class="btn-sm-secondary" data-preview-del="${esc(d.id)}">${ICONS.eye} Preview</button>` : ""}
                       ${
                         d.status !== "Approved"
                           ? `<button class="btn-sm-success" data-approve-del="${esc(d.id)}">${ICONS.check} Approve</button>
-                             <button class="btn-sm-secondary" data-request-changes="${esc(d.id)}">Request changes</button>`
-                          : `<button class="btn-sm-secondary" data-copy-del="${esc(d.id)}">${ICONS.link} Copy link</button>`
+                             <button class="btn-sm-secondary" data-request-changes="${esc(d.id)}">Changes</button>
+                             ${roleMode === "freelancer" ? `<button class="btn-sm-secondary" data-remind-del="${esc(d.id)}" title="Remind client">${ICONS.bell}</button>` : ""}`
+                          : `<button class="btn-sm-secondary" data-copy-del="${esc(d.id)}">${ICONS.link} Copy</button>`
                       }
-                      <span style="margin-left:auto;align-self:center;font-size:.73rem;color:var(--text-muted)">${esc(d.updatedAt)}</span>
+                      <span style="margin-left:auto;align-self:center;font-size:.72rem;color:var(--text-muted)">${esc(d.updatedAt)}</span>
                     </div>
                   </article>`;
                 })
@@ -528,54 +558,30 @@
     const statuses = ["All", "Paid", "Pending", "Overdue"];
     const all = scopedInvoices();
     const list = all.filter((i) => filters.invoices === "All" || i.status === filters.invoices);
-    const paid = all.filter((i) => i.status === "Paid").reduce((s, i) => s + i.amountUsd, 0);
-    const pending = all.filter((i) => i.status === "Pending").reduce((s, i) => s + i.amountUsd, 0);
-    const overdue = all.filter((i) => i.status === "Overdue").reduce((s, i) => s + i.amountUsd, 0);
+    const paid = all.filter((i) => i.status === "Paid").reduce((s, i) => s + invoiceGrandTotalUsd(i), 0);
+    const pending = all.filter((i) => i.status === "Pending").reduce((s, i) => s + invoiceGrandTotalUsd(i), 0);
+    const overdue = all.filter((i) => i.status === "Overdue").reduce((s, i) => s + invoiceGrandTotalUsd(i), 0);
 
     return `
       <section class="kpi-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));">
-        <div class="kpi-card">
-          <div class="kpi-top"><span>Collected</span></div>
-          <div class="kpi-value">${money(paid)}</div>
-          <div class="kpi-meta kpi-meta--up">${all.filter((i) => i.status === "Paid").length} paid invoices</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-top"><span>Awaiting Payment</span></div>
-          <div class="kpi-value">${money(pending)}</div>
-          <div class="kpi-meta">${all.filter((i) => i.status === "Pending").length} pending</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-top"><span>Overdue</span></div>
-          <div class="kpi-value">${money(overdue)}</div>
-          <div class="kpi-meta ${overdue ? "kpi-meta--warn" : ""}">${all.filter((i) => i.status === "Overdue").length} need follow-up</div>
-        </div>
+        <div class="kpi-card"><div class="kpi-top"><span>Collected</span></div><div class="kpi-value">${money(paid)}</div><div class="kpi-meta kpi-meta--up">${all.filter((i) => i.status === "Paid").length} paid invoices</div></div>
+        <div class="kpi-card"><div class="kpi-top"><span>Awaiting Payment</span></div><div class="kpi-value">${money(pending)}</div><div class="kpi-meta">${all.filter((i) => i.status === "Pending").length} pending</div></div>
+        <div class="kpi-card"><div class="kpi-top"><span>Overdue</span></div><div class="kpi-value">${money(overdue)}</div><div class="kpi-meta ${overdue ? "kpi-meta--warn" : ""}">${all.filter((i) => i.status === "Overdue").length} need follow-up</div></div>
       </section>
 
       <div class="filter-bar">
         <div class="filter-pills">
-          ${statuses
-            .map(
-              (s) =>
-                `<button class="filter-pill ${filters.invoices === s ? "is-active" : ""}" data-filter-group="invoices" data-filter-val="${s}">${s}</button>`
-            )
-            .join("")}
+          ${statuses.map((s) => `<button class="filter-pill ${filters.invoices === s ? "is-active" : ""}" data-filter-group="invoices" data-filter-val="${s}">${s}</button>`).join("")}
         </div>
-        ${roleMode === "freelancer" ? `<button class="btn-sm-primary" data-modal="new-invoice">${ICONS.plus} Create invoice</button>` : ""}
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          ${roleMode === "freelancer" ? `<button class="btn-sm-secondary" data-export-csv>Export CSV</button><button class="btn-sm-primary" data-modal="new-invoice">${ICONS.plus} Create invoice</button>` : ""}
+        </div>
       </div>
 
       <div class="panel" style="padding:8px 16px;">
         <div class="table-wrap">
           <table class="studio-table">
-            <thead>
-              <tr>
-                <th>Invoice</th>
-                <th>Client / Project</th>
-                <th>Due Date</th>
-                <th>Amount</th>
-                <th>Status</th>
-                <th style="text-align:right">Actions</th>
-              </tr>
-            </thead>
+            <thead><tr><th>Invoice</th><th>Client / Project</th><th>Due Date</th><th>Total${data.settings.taxRate ? ` (+${data.settings.taxRate}%)` : ""}</th><th>Status</th><th style="text-align:right">Actions</th></tr></thead>
             <tbody>
               ${
                 list.length
@@ -586,18 +592,16 @@
                         return `
                         <tr>
                           <td><strong>${esc(inv.number)}</strong></td>
-                          <td>
-                            <div style="font-weight:500">${esc(c.company)}</div>
-                            <div style="font-size:.73rem;color:var(--text-muted)">${esc(p ? p.title : "General")}</div>
-                          </td>
+                          <td><div style="font-weight:500">${esc(c.company)}</div><div style="font-size:.73rem;color:var(--text-muted)">${esc(p ? p.title : "General")}</div></td>
                           <td style="color:var(--text-secondary)">${fmtDate(inv.dueDate)}</td>
-                          <td><strong>${money(inv.amountUsd)}</strong></td>
+                          <td><strong>${money(invoiceGrandTotalUsd(inv))}</strong></td>
                           <td><span class="status-pill ${statusClass(inv.status)}">${esc(inv.status)}</span></td>
                           <td>
                             <div class="row-actions">
                               ${
                                 inv.status !== "Paid"
-                                  ? `<button class="btn-sm-success" data-pay-inv="${esc(inv.id)}">${roleMode === "client" ? "Pay now" : "Mark paid"}</button>`
+                                  ? `${roleMode === "freelancer" ? `<button class="btn-sm-secondary" data-remind-inv="${esc(inv.id)}" title="WhatsApp / Email reminder">${ICONS.bell} Remind</button>` : ""}
+                                     <button class="btn-sm-success" data-pay-inv="${esc(inv.id)}">${roleMode === "client" ? "Pay now" : "Mark paid"}</button>`
                                   : ""
                               }
                               <button class="btn-sm-secondary" data-view-inv="${esc(inv.id)}">${ICONS.print} PDF</button>
@@ -620,11 +624,7 @@
     const list = data.clients.filter((c) => {
       if (roleMode === "client" && c.id !== previewClientId) return false;
       if (!q) return true;
-      return (
-        c.name.toLowerCase().includes(q) ||
-        c.company.toLowerCase().includes(q) ||
-        c.email.toLowerCase().includes(q)
-      );
+      return c.name.toLowerCase().includes(q) || c.company.toLowerCase().includes(q) || c.email.toLowerCase().includes(q);
     });
 
     return `
@@ -632,14 +632,11 @@
         <div style="font-size:.86rem;color:var(--text-secondary)">${list.length} client portal${list.length === 1 ? "" : "s"} active</div>
         ${roleMode === "freelancer" ? `<button class="btn-sm-primary" data-modal="new-client">${ICONS.plus} Add client</button>` : ""}
       </div>
-
       <div class="card-grid">
         ${list
           .map((c) => {
             const pCount = data.projects.filter((p) => p.clientId === c.id).length;
-            const billed = data.invoices
-              .filter((i) => i.clientId === c.id)
-              .reduce((s, i) => s + i.amountUsd, 0);
+            const billed = data.invoices.filter((i) => i.clientId === c.id).reduce((s, i) => s + invoiceGrandTotalUsd(i), 0);
             return `
             <article class="client-card">
               <div style="display:flex;align-items:center;gap:12px;">
@@ -649,7 +646,7 @@
                   <div style="font-size:.79rem;color:var(--text-secondary)">${esc(c.company)}</div>
                 </div>
               </div>
-              <div style="font-size:.8rem;color:var(--text-muted)">${esc(c.email)}</div>
+              <div style="font-size:.8rem;color:var(--text-muted)">${esc(c.email)}${c.phone ? ` · +${esc(c.phone)}` : ""}</div>
               <div class="client-stats">
                 <div><span>Projects</span><strong>${pCount}</strong></div>
                 <div><span>Total Billed</span><strong>${money(billed)}</strong></div>
@@ -665,6 +662,101 @@
     `;
   }
 
+  function renderSettings() {
+    const st = data.settings;
+    const planLabel = { starter: "Starter (Free)", pro: "Pro Studio ($19/mo)", agency: "Agency ($49/mo)" };
+    const backendConnected = Boolean(st.supabaseUrl && st.supabaseAnonKey);
+
+    return `
+      <div class="settings-grid">
+        <div class="panel">
+          <div class="panel-head">
+            <div><h2 class="panel-title">Studio Branding</h2><p class="panel-sub">Shows across sidebar, Client View &amp; PDF invoices</p></div>
+          </div>
+          <form class="modal-form" id="brandingForm">
+            <div style="display:flex;align-items:center;gap:12px;">
+              <div class="logo-preview-box">
+                ${st.logoDataUrl ? `<img src="${st.logoDataUrl}" alt="Studio logo" />` : `<span style="font-weight:700;font-size:.85rem">${initials(st.studioName)}</span>`}
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <label class="btn-sm-secondary" style="cursor:pointer;">Upload Logo <input type="file" id="logoFileInput" accept="image/*" hidden /></label>
+                ${st.logoDataUrl ? `<button type="button" class="btn-sm-danger" id="removeLogoBtn">Remove</button>` : ""}
+                <span style="font-size:.72rem;color:var(--text-muted)">PNG/JPG up to 1MB</span>
+              </div>
+            </div>
+            <div class="modal-grid-2">
+              <div class="field"><label class="field-label">Studio name</label><input class="modal-input" name="studioName" value="${esc(st.studioName)}" required /></div>
+              <div class="field"><label class="field-label">Tagline</label><input class="modal-input" name="tagline" value="${esc(st.tagline)}" /></div>
+            </div>
+            <div class="field"><label class="field-label">Business address / GSTIN</label><input class="modal-input" name="businessAddress" value="${esc(st.businessAddress)}" /></div>
+            <div class="field">
+              <label class="field-label">Accent color</label>
+              <div class="swatch-row">
+                ${ACCENT_SWATCHES.map((sw) => `<button type="button" class="swatch-btn ${st.accentHex === sw.hex ? "is-active" : ""}" style="background:${sw.hex}" title="${sw.name}" data-accent="${sw.hex}"></button>`).join("")}
+              </div>
+            </div>
+            <button type="submit" class="btn-sm-primary" style="align-self:flex-start;">Save branding</button>
+          </form>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div><h2 class="panel-title">Payments &amp; Tax</h2><p class="panel-sub">Printed directly on every client invoice</p></div>
+          </div>
+          <form class="modal-form" id="paymentsForm">
+            <div class="field"><label class="field-label">Razorpay / Stripe payment link</label><input class="modal-input" name="paymentLink" value="${esc(st.paymentLink)}" placeholder="https://razorpay.me/@yourstudio" /></div>
+            <div class="modal-grid-2">
+              <div class="field"><label class="field-label">UPI ID (India)</label><input class="modal-input" name="upiId" value="${esc(st.upiId)}" placeholder="you@upi" /></div>
+              <div class="field"><label class="field-label">Tax / GST rate (%)</label><input class="modal-input" name="taxRate" type="number" min="0" max="50" step="0.5" value="${esc(st.taxRate)}" /></div>
+            </div>
+            <button type="submit" class="btn-sm-primary" style="align-self:flex-start;">Save payment settings</button>
+          </form>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div><h2 class="panel-title">Subscription Plan</h2><p class="panel-sub">Current: <strong>${planLabel[st.plan] || st.plan}</strong></p></div>
+          </div>
+          <div class="plan-pill-row">
+            ${[
+              ["starter", "Starter", "$0 / mo"],
+              ["pro", "Pro Studio", "$19 / mo"],
+              ["agency", "Agency", "$49 / mo"]
+            ]
+              .map(
+                ([id, name, price]) => `
+              <button type="button" class="plan-choice ${st.plan === id ? "is-active" : ""}" data-select-plan="${id}">
+                <strong>${name}</strong><span>${price}</span>
+              </button>`
+              )
+              .join("")}
+          </div>
+          <p style="font-size:.76rem;color:var(--text-muted);margin:14px 0 0;">Connect Stripe/Razorpay subscriptions later to automate real SaaS billing.</p>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div><h2 class="panel-title">Cloud Backend &amp; Backups</h2><p class="panel-sub">${backendConnected ? "Supabase credentials saved" : "Local storage active · Ready for Supabase"}</p></div>
+          </div>
+          <form class="modal-form" id="backendForm" style="margin-bottom:14px;">
+            <div class="field"><label class="field-label">Supabase Project URL (optional)</label><input class="modal-input" name="supabaseUrl" value="${esc(st.supabaseUrl)}" placeholder="https://xxxx.supabase.co" /></div>
+            <div class="field"><label class="field-label">Supabase Anon Key (optional)</label><input class="modal-input" name="supabaseAnonKey" value="${esc(st.supabaseAnonKey)}" placeholder="eyJhbGci..." /></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="submit" class="btn-sm-secondary">Save keys</button>
+              <a class="btn-sm-secondary" href="supabase-schema.sql" download="supabase-schema.sql">Download SQL schema</a>
+            </div>
+          </form>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--border);">
+            <button type="button" class="btn-sm-secondary" data-export-json>Export JSON backup</button>
+            <label class="btn-sm-secondary" style="cursor:pointer;">Import JSON <input type="file" id="importJsonInput" accept=".json" hidden /></label>
+            <button type="button" class="btn-sm-secondary" data-export-csv>Invoices CSV</button>
+            <button type="button" class="btn-sm-danger" data-reset-demo>Reset demo</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   /* ======================================================================
      Shell Renderer
      ====================================================================== */
@@ -672,6 +764,7 @@
   function renderShell() {
     const el = root();
     if (!el || !session) return;
+    applyBranding();
 
     const pendingReviews = scopedDeliverables().filter((d) => d.status === "Pending Review").length;
     const unpaidCount = scopedInvoices().filter((i) => i.status === "Overdue" || i.status === "Pending").length;
@@ -681,17 +774,23 @@
       { id: "projects", label: "Projects", icon: ICONS.projects },
       { id: "deliverables", label: "Deliverables", icon: ICONS.deliverables, badge: pendingReviews || null },
       { id: "invoices", label: "Invoices", icon: ICONS.invoices, badge: unpaidCount || null, danger: scopedInvoices().some((i) => i.status === "Overdue") },
-      ...(roleMode === "freelancer" ? [{ id: "clients", label: "Clients", icon: ICONS.clients }] : [])
+      ...(roleMode === "freelancer"
+        ? [
+            { id: "clients", label: "Clients", icon: ICONS.clients },
+            { id: "settings", label: "Settings", icon: ICONS.settings }
+          ]
+        : [])
     ];
 
-    if (roleMode === "client" && activePage === "clients") activePage = "overview";
+    if (roleMode === "client" && (activePage === "clients" || activePage === "settings")) activePage = "overview";
 
     const titles = {
       overview: ["Overview", roleMode === "client" ? "Client Portal View" : "Your studio at a glance"],
       projects: ["Projects", "Milestones, timelines & client threads"],
-      deliverables: ["Deliverables", "File versions & one-click approvals"],
-      invoices: ["Invoices & Payments", "Track payments and export printable PDFs"],
-      clients: ["Clients", "Manage branded client portals & links"]
+      deliverables: ["Deliverables", "Uploads, previews & one-click approvals"],
+      invoices: ["Invoices & Payments", "Tax-ready billing, payment links & PDFs"],
+      clients: ["Clients", "Manage branded client portals & links"],
+      settings: ["Settings & Branding", "Customize logo, colors, taxes, UPI & backups"]
     };
 
     let bodyHtml = "";
@@ -700,6 +799,7 @@
     else if (activePage === "deliverables") bodyHtml = renderDeliverables();
     else if (activePage === "invoices") bodyHtml = renderInvoices();
     else if (activePage === "clients") bodyHtml = renderClients();
+    else if (activePage === "settings") bodyHtml = renderSettings();
 
     const theme = window.VelaUI ? window.VelaUI.getTheme() : "dark";
     const previewClient = getClient(previewClientId);
@@ -708,14 +808,10 @@
       <div class="sidebar-scrim" data-close-nav></div>
       <aside class="studio-sidebar" aria-label="Workspace navigation">
         <div class="studio-brand">
-          <span class="brand-mark">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none">
-              <path d="M4.5 18.75L12 4.25L19.5 18.75L12 14.35L4.5 18.75Z" fill="currentColor"/>
-            </svg>
-          </span>
+          ${studioBrandMarkHtml()}
           <div class="studio-brand-text">
-            <strong>Vela Studio</strong>
-            <span>Client Portal</span>
+            <strong>${esc(data.settings.studioName)}</strong>
+            <span>${esc(data.settings.tagline)}</span>
           </div>
         </div>
 
@@ -740,7 +836,7 @@
         <div class="sidebar-footer">
           <div class="sidebar-mini-actions">
             <button class="mini-pill-btn" data-toggle-theme>${ICONS.sun} ${theme === "dark" ? "Light" : "Dark"}</button>
-            <button class="mini-pill-btn" data-reset-demo title="Restore default sample data">Reset</button>
+            <button class="mini-pill-btn" data-back-landing title="View public landing & pricing page">Website</button>
           </div>
           <div class="sidebar-user">
             <span class="avatar">${esc(session.initials)}</span>
@@ -761,12 +857,7 @@
                   <span class="client-banner-dot"></span>
                   <strong>Client Preview Mode:</strong>
                   <select class="client-select" id="previewClientSelect" aria-label="Select client to preview">
-                    ${data.clients
-                      .map(
-                        (c) =>
-                          `<option value="${esc(c.id)}" ${c.id === previewClientId ? "selected" : ""}>${esc(c.company)} (${esc(c.name)})</option>`
-                      )
-                      .join("")}
+                    ${data.clients.map((c) => `<option value="${esc(c.id)}" ${c.id === previewClientId ? "selected" : ""}>${esc(c.company)} (${esc(c.name)})</option>`).join("")}
                   </select>
                 </div>
                 <button class="btn-sm-secondary" data-role="freelancer">Exit preview</button>
@@ -784,21 +875,19 @@
           </div>
 
           <div class="header-right">
-            <div class="search-box">
-              ${ICONS.search}
-              <input id="studioSearch" type="search" placeholder="Search workspace…" value="${esc(searchQuery)}" aria-label="Search workspace" />
-            </div>
+            ${
+              activePage !== "settings"
+                ? `<div class="search-box">${ICONS.search}<input id="studioSearch" type="search" placeholder="Search workspace…" value="${esc(searchQuery)}" aria-label="Search workspace" /></div>`
+                : ""
+            }
             <select class="currency-select" id="currencySelect" aria-label="Currency">
-              ${Object.entries(data.exchangeRates)
-                .map(
-                  ([code, info]) =>
-                    `<option value="${code}" ${data.currency === code ? "selected" : ""}>${info.label}</option>`
-                )
-                .join("")}
+              ${Object.entries(data.exchangeRates).map(([code, info]) => `<option value="${code}" ${data.currency === code ? "selected" : ""}>${info.label}</option>`).join("")}
             </select>
             ${
               roleMode === "freelancer"
-                ? `<button class="btn-sm-primary" data-modal="${activePage === "invoices" ? "new-invoice" : activePage === "clients" ? "new-client" : "new-project"}">${ICONS.plus} ${activePage === "invoices" ? "Invoice" : activePage === "clients" ? "Client" : "New project"}</button>`
+                ? activePage === "settings"
+                  ? `<button class="btn-sm-secondary" data-back-landing>View pricing</button>`
+                  : `<button class="btn-sm-primary" data-modal="${activePage === "invoices" ? "new-invoice" : activePage === "clients" ? "new-client" : activePage === "deliverables" ? "new-deliverable" : "new-project"}">${ICONS.plus} ${activePage === "invoices" ? "Invoice" : activePage === "clients" ? "Client" : activePage === "deliverables" ? "Upload" : "New project"}</button>`
                 : `<button class="btn-sm-secondary" data-copy-portal="${esc(previewClientId)}">${ICONS.link} Share link</button>`
             }
           </div>
@@ -808,7 +897,10 @@
       </div>
     `;
 
-    // Bind input controls that need live focus retention
+    bindDynamicControls();
+  }
+
+  function bindDynamicControls() {
     const searchEl = document.getElementById("studioSearch");
     if (searchEl) {
       searchEl.addEventListener("input", (e) => {
@@ -840,6 +932,97 @@
         renderShell();
       });
     }
+
+    // Settings forms
+    const brandForm = document.getElementById("brandingForm");
+    if (brandForm) {
+      brandForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        data.settings.studioName = brandForm.studioName.value.trim() || "Vela Studio";
+        data.settings.tagline = brandForm.tagline.value.trim() || "Client Portal";
+        data.settings.businessAddress = brandForm.businessAddress.value.trim();
+        saveData();
+        renderShell();
+        toast("Studio branding updated!", "success");
+      });
+    }
+
+    const logoInput = document.getElementById("logoFileInput");
+    if (logoInput) {
+      logoInput.addEventListener("change", (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        if (file.size > 1024 * 1024) {
+          toast("Please choose an image under 1MB", "error");
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          data.settings.logoDataUrl = String(reader.result);
+          saveData();
+          renderShell();
+          toast("Studio logo uploaded!", "success");
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    const rmLogo = document.getElementById("removeLogoBtn");
+    if (rmLogo) {
+      rmLogo.addEventListener("click", () => {
+        data.settings.logoDataUrl = "";
+        saveData();
+        renderShell();
+        toast("Logo removed", "info");
+      });
+    }
+
+    const payForm = document.getElementById("paymentsForm");
+    if (payForm) {
+      payForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        data.settings.paymentLink = payForm.paymentLink.value.trim();
+        data.settings.upiId = payForm.upiId.value.trim();
+        data.settings.taxRate = Math.max(0, Math.min(50, Number(payForm.taxRate.value) || 0));
+        saveData();
+        renderShell();
+        toast("Payment & tax settings saved!", "success");
+      });
+    }
+
+    const backForm = document.getElementById("backendForm");
+    if (backForm) {
+      backForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        data.settings.supabaseUrl = backForm.supabaseUrl.value.trim();
+        data.settings.supabaseAnonKey = backForm.supabaseAnonKey.value.trim();
+        saveData();
+        renderShell();
+        toast("Cloud backend keys saved locally", "success");
+      });
+    }
+
+    const importInput = document.getElementById("importJsonInput");
+    if (importInput) {
+      importInput.addEventListener("change", (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(String(reader.result));
+            if (!parsed.clients || !parsed.projects || !parsed.invoices) throw new Error("Invalid");
+            data = ensureSettings(parsed);
+            saveData();
+            renderShell();
+            toast("Workspace backup restored!", "success");
+          } catch (err) {
+            toast("Invalid backup JSON file", "error");
+          }
+        };
+        reader.readAsText(file);
+      });
+    }
   }
 
   /* ======================================================================
@@ -853,10 +1036,61 @@
   function showModal(html, isDrawer = false) {
     modalRoot().innerHTML = `
       <div class="modal-backdrop ${isDrawer ? "is-drawer" : ""}" data-modal-backdrop>
-        <div class="modal-card" role="dialog" aria-modal="true">
-          ${html}
-        </div>
+        <div class="modal-card" role="dialog" aria-modal="true">${html}</div>
       </div>`;
+  }
+
+  function openReminderModal({ client, subject, body }) {
+    const phoneDigits = String(client.phone || "").replace(/\D/g, "");
+    const waHref = `https://wa.me/${phoneDigits}?text=${encodeURIComponent(body)}`;
+    const mailHref = `mailto:${encodeURIComponent(client.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+
+    showModal(`
+      <div class="modal-head">
+        <div>
+          <div class="card-eyebrow">1-Click Client Reminder</div>
+          <h2>Remind ${esc(client.name)}</h2>
+        </div>
+        <button class="modal-close" data-close-modal aria-label="Close">${ICONS.close}</button>
+      </div>
+      <div class="modal-form">
+        <div class="field">
+          <label class="field-label">Message preview (editable)</label>
+          <textarea class="modal-textarea" id="reminderBody" style="min-height:130px;">${esc(body)}</textarea>
+        </div>
+        <div class="reminder-btns">
+          <button type="button" class="btn-sm-secondary" id="copyReminderBtn">Copy message</button>
+          <a class="btn-sm-secondary" id="mailReminderLink" href="${mailHref}">Open Email</a>
+          <a class="btn-sm-success" id="waReminderLink" href="${waHref}" target="_blank" rel="noopener">Send on WhatsApp</a>
+        </div>
+      </div>
+    `);
+
+    const bodyEl = document.getElementById("reminderBody");
+    const updateLinks = () => {
+      const txt = bodyEl.value;
+      document.getElementById("mailReminderLink").href = `mailto:${encodeURIComponent(client.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(txt)}`;
+      document.getElementById("waReminderLink").href = `https://wa.me/${phoneDigits}?text=${encodeURIComponent(txt)}`;
+    };
+    bodyEl.addEventListener("input", updateLinks);
+    document.getElementById("copyReminderBtn").addEventListener("click", () => copyText(bodyEl.value, "Reminder copied!"));
+  }
+
+  function openDeliverablePreview(delId) {
+    const d = data.deliverables.find((x) => x.id === delId);
+    if (!d) return;
+    showModal(`
+      <div class="modal-head">
+        <div><div class="card-eyebrow">${esc(d.version)} · ${esc(d.type)}</div><h2>${esc(d.title)}</h2></div>
+        <button class="modal-close" data-close-modal aria-label="Close">${ICONS.close}</button>
+      </div>
+      ${d.previewUrl ? `<img class="lightbox-img" src="${d.previewUrl}" alt="${esc(d.title)}" />` : `<div class="info-strip">External file attached for this deliverable.</div>`}
+      <p style="font-size:.85rem;color:var(--text-secondary);margin:14px 0;">${esc(d.note)}</p>
+      <div class="modal-actions">
+        ${d.externalUrl ? `<a class="btn-sm-secondary" href="${esc(d.externalUrl)}" target="_blank" rel="noopener">${ICONS.link} Open link</a>` : ""}
+        ${d.status !== "Approved" ? `<button class="btn-sm-success" data-approve-del="${esc(d.id)}">${ICONS.check} Approve</button>` : `<span class="status-pill status--approved">Approved</span>`}
+      </div>
+    `);
   }
 
   function openProjectDrawer(projectId) {
@@ -869,39 +1103,23 @@
     showModal(
       `
       <div class="modal-head">
-        <div>
-          <div class="card-eyebrow">${esc(c.company)} · ${esc(p.category)}</div>
-          <h2>${esc(p.title)}</h2>
-        </div>
+        <div><div class="card-eyebrow">${esc(c.company)} · ${esc(p.category)}</div><h2>${esc(p.title)}</h2></div>
         <button class="modal-close" data-close-modal aria-label="Close">${ICONS.close}</button>
       </div>
-
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
         <span class="status-pill ${statusClass(p.status)}">${esc(p.status)}</span>
         <span style="font-size:.8rem;color:var(--text-secondary)">Due ${fmtDate(p.dueDate)}</span>
         <span style="font-size:.8rem;font-weight:600;margin-left:auto">${money(p.budgetUsd)}</span>
       </div>
-
       <p style="margin:0 0 14px;font-size:.86rem;line-height:1.55;color:var(--text-secondary)">${esc(p.description)}</p>
-
       <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;">
         <div class="progress-track" style="flex:1"><div class="progress-fill ${pct === 100 ? "progress-fill--done" : ""}" style="width:${pct}%"></div></div>
         <strong style="font-size:.8rem">${pct}%</strong>
       </div>
-
       <div class="section-label">Milestones (click to toggle)</div>
       <div>
-        ${p.milestones
-          .map(
-            (m) => `
-          <label class="milestone-item ${m.done ? "is-done" : ""}">
-            <input type="checkbox" ${m.done ? "checked" : ""} data-toggle-milestone="${esc(p.id)}:${esc(m.id)}" ${roleMode === "client" ? "disabled" : ""} />
-            <span>${esc(m.title)}</span>
-          </label>`
-          )
-          .join("")}
+        ${p.milestones.map((m) => `<label class="milestone-item ${m.done ? "is-done" : ""}"><input type="checkbox" ${m.done ? "checked" : ""} data-toggle-milestone="${esc(p.id)}:${esc(m.id)}" ${roleMode === "client" ? "disabled" : ""} /><span>${esc(m.title)}</span></label>`).join("")}
       </div>
-
       ${
         linkedDel.length
           ? `<div class="section-label">Deliverables</div>
@@ -910,46 +1128,28 @@
                  .map(
                    (d) => `
                  <div class="action-item">
-                   <div class="action-item-info">
-                     <strong>${esc(d.title)} <span style="opacity:.55">${esc(d.version)}</span></strong>
-                     <span>${esc(d.type)}</span>
-                   </div>
-                   ${
-                     d.status !== "Approved"
-                       ? `<button class="btn-sm-success" data-approve-del="${esc(d.id)}" data-reopen-project="${esc(p.id)}">${ICONS.check} Approve</button>`
-                       : `<span class="status-pill status--approved">Approved</span>`
-                   }
+                   <div class="action-item-info"><strong>${esc(d.title)} <span style="opacity:.55">${esc(d.version)}</span></strong><span>${esc(d.type)}</span></div>
+                   ${d.status !== "Approved" ? `<button class="btn-sm-success" data-approve-del="${esc(d.id)}" data-reopen-project="${esc(p.id)}">${ICONS.check} Approve</button>` : `<span class="status-pill status--approved">Approved</span>`}
                  </div>`
                  )
                  .join("")}
              </div>`
           : ""
       }
-
       <div class="section-label">Project Messages</div>
       <div class="chat-thread">
-        ${p.messages
-          .map(
-            (m) => `
-          <div class="chat-bubble chat-bubble--${m.author === "freelancer" ? "freelancer" : "client"}">
-            <div class="chat-meta"><span>${esc(m.sender)}</span><span>${esc(m.time)}</span></div>
-            <div>${esc(m.text)}</div>
-          </div>`
-          )
-          .join("")}
+        ${p.messages.map((m) => `<div class="chat-bubble chat-bubble--${m.author === "freelancer" ? "freelancer" : "client"}"><div class="chat-meta"><span>${esc(m.sender)}</span><span>${esc(m.time)}</span></div><div>${esc(m.text)}</div></div>`).join("")}
       </div>
-      <form class="chat-compose" id="chatForm" data-project-id="${esc(p.id)}">
+      <form class="chat-compose" id="chatForm">
         <input class="modal-input" name="message" placeholder="${roleMode === "client" ? "Send feedback to studio…" : "Write an update for the client…"}" required />
         <button class="btn-sm-primary" type="submit">Send</button>
-      </form>
-      `,
+      </form>`,
       true
     );
 
-    const chatForm = document.getElementById("chatForm");
-    chatForm.addEventListener("submit", (e) => {
+    document.getElementById("chatForm").addEventListener("submit", (e) => {
       e.preventDefault();
-      const text = chatForm.message.value.trim();
+      const text = e.target.message.value.trim();
       if (!text) return;
       const author = roleMode === "client" ? "client" : "freelancer";
       const sender = roleMode === "client" ? c.name : "You";
@@ -966,6 +1166,9 @@
     if (!inv) return;
     const c = getClient(inv.clientId);
     const p = getProject(inv.projectId);
+    const taxRate = Number(data.settings.taxRate) || 0;
+    const taxUsd = inv.amountUsd * (taxRate / 100);
+    const totalUsd = inv.amountUsd + taxUsd;
 
     showModal(`
       <div class="modal-head">
@@ -974,9 +1177,12 @@
       </div>
       <div class="invoice-paper">
         <div class="inv-paper-head">
-          <div>
-            <h3>Vela Studio</h3>
-            <div style="font-size:.78rem;color:#71717a;margin-top:4px;">${esc(session.name)} · ${esc(session.email)}</div>
+          <div style="display:flex;gap:12px;align-items:center;">
+            ${data.settings.logoDataUrl ? `<img src="${data.settings.logoDataUrl}" alt="" style="width:40px;height:40px;border-radius:8px;object-fit:cover;" />` : ""}
+            <div>
+              <h3>${esc(data.settings.studioName)}</h3>
+              <div style="font-size:.76rem;color:#71717a;margin-top:2px;">${esc(data.settings.businessAddress)}</div>
+            </div>
           </div>
           <div style="text-align:right">
             <div style="font-weight:700;font-size:.95rem">${esc(inv.number)}</div>
@@ -984,35 +1190,29 @@
           </div>
         </div>
         <div style="display:flex;justify-content:space-between;gap:12px;font-size:.8rem;margin-bottom:14px;">
-          <div>
-            <div style="color:#71717a;font-size:.72rem;text-transform:uppercase;letter-spacing:.05em">Bill To</div>
-            <strong>${esc(c.company)}</strong><br/>${esc(c.name)}<br/>${esc(c.email)}
-          </div>
-          <div style="text-align:right">
-            <div style="color:#71717a;font-size:.72rem;text-transform:uppercase;letter-spacing:.05em">Dates</div>
-            Issued: ${fmtDate(inv.issueDate)}<br/>Due: ${fmtDate(inv.dueDate)}<br/>Project: ${esc(p ? p.title : "—")}
-          </div>
+          <div><div style="color:#71717a;font-size:.72rem;text-transform:uppercase;letter-spacing:.05em">Bill To</div><strong>${esc(c.company)}</strong><br/>${esc(c.name)}<br/>${esc(c.email)}</div>
+          <div style="text-align:right"><div style="color:#71717a;font-size:.72rem;text-transform:uppercase;letter-spacing:.05em">Dates</div>Issued: ${fmtDate(inv.issueDate)}<br/>Due: ${fmtDate(inv.dueDate)}<br/>Project: ${esc(p ? p.title : "—")}</div>
         </div>
         <table class="inv-paper-table">
           <thead><tr><th>Description</th><th>Qty</th><th>Amount</th></tr></thead>
-          <tbody>
-            ${inv.items
-              .map(
-                (it) => `<tr><td>${esc(it.desc)}</td><td>${it.qty}</td><td>${money(it.rateUsd * it.qty)}</td></tr>`
-              )
-              .join("")}
-          </tbody>
+          <tbody>${inv.items.map((it) => `<tr><td>${esc(it.desc)}</td><td>${it.qty}</td><td>${money(it.rateUsd * it.qty)}</td></tr>`).join("")}</tbody>
         </table>
-        <div class="inv-paper-total"><span>Total (${esc(data.currency)})</span><span>${money(inv.amountUsd)}</span></div>
-      </div>
-      <div class="modal-actions">
-        <button class="btn-sm-secondary" data-copy-inv="${esc(inv.number)}">${ICONS.link} Copy link</button>
-        <button class="btn-sm-secondary" id="printInvBtn">${ICONS.print} Print / Save PDF</button>
+        <div style="display:flex;justify-content:space-between;font-size:.82rem;color:#52525b;padding:4px 0;"><span>Subtotal</span><span>${money(inv.amountUsd)}</span></div>
+        ${taxRate > 0 ? `<div style="display:flex;justify-content:space-between;font-size:.82rem;color:#52525b;padding:4px 0;"><span>Tax / GST (${taxRate}%)</span><span>${money(taxUsd)}</span></div>` : ""}
+        <div class="inv-paper-total"><span>Total (${esc(data.currency)})</span><span>${money(totalUsd)}</span></div>
         ${
-          inv.status !== "Paid"
-            ? `<button class="btn-sm-success" data-pay-inv="${esc(inv.id)}">${ICONS.check} ${roleMode === "client" ? "Pay now" : "Mark paid"}</button>`
+          data.settings.upiId || data.settings.paymentLink
+            ? `<div style="margin-top:16px;padding-top:12px;border-top:1px dashed #d4d4d8;font-size:.76rem;color:#52525b;">
+                 ${data.settings.upiId ? `<div><strong>UPI:</strong> ${esc(data.settings.upiId)}</div>` : ""}
+                 ${data.settings.paymentLink ? `<div><strong>Pay online:</strong> ${esc(data.settings.paymentLink)}</div>` : ""}
+               </div>`
             : ""
         }
+      </div>
+      <div class="modal-actions">
+        ${inv.status !== "Paid" && data.settings.paymentLink ? `<a class="btn-sm-secondary" href="${esc(data.settings.paymentLink)}" target="_blank" rel="noopener">Open payment link</a>` : ""}
+        <button class="btn-sm-secondary" id="printInvBtn">${ICONS.print} Print / Save PDF</button>
+        ${inv.status !== "Paid" ? `<button class="btn-sm-success" data-pay-inv="${esc(inv.id)}">${ICONS.check} ${roleMode === "client" ? "Mark paid" : "Mark paid"}</button>` : ""}
       </div>
     `);
 
@@ -1021,45 +1221,19 @@
 
   function openNewProjectModal() {
     showModal(`
-      <div class="modal-head">
-        <h2>New Project</h2>
-        <button class="modal-close" data-close-modal aria-label="Close">${ICONS.close}</button>
-      </div>
+      <div class="modal-head"><h2>New Project</h2><button class="modal-close" data-close-modal aria-label="Close">${ICONS.close}</button></div>
       <form class="modal-form" id="newProjectForm">
-        <div class="field">
-          <label class="field-label">Project title</label>
-          <input class="modal-input" name="title" placeholder="e.g. Mobile App Redesign" required />
+        <div class="field"><label class="field-label">Project title</label><input class="modal-input" name="title" placeholder="e.g. Mobile App Redesign" required /></div>
+        <div class="modal-grid-2">
+          <div class="field"><label class="field-label">Client</label><select class="modal-select" name="clientId">${data.clients.map((c) => `<option value="${esc(c.id)}">${esc(c.company)}</option>`).join("")}</select></div>
+          <div class="field"><label class="field-label">Category</label><input class="modal-input" name="category" value="Web Design" required /></div>
         </div>
         <div class="modal-grid-2">
-          <div class="field">
-            <label class="field-label">Client</label>
-            <select class="modal-select" name="clientId">
-              ${data.clients.map((c) => `<option value="${esc(c.id)}">${esc(c.company)}</option>`).join("")}
-            </select>
-          </div>
-          <div class="field">
-            <label class="field-label">Category</label>
-            <input class="modal-input" name="category" value="Web Design" required />
-          </div>
+          <div class="field"><label class="field-label">Budget (USD base)</label><input class="modal-input" name="budgetUsd" type="number" min="50" step="50" value="1500" required /></div>
+          <div class="field"><label class="field-label">Due date</label><input class="modal-input" name="dueDate" type="date" value="2027-01-30" required /></div>
         </div>
-        <div class="modal-grid-2">
-          <div class="field">
-            <label class="field-label">Budget (USD base)</label>
-            <input class="modal-input" name="budgetUsd" type="number" min="50" step="50" value="1500" required />
-          </div>
-          <div class="field">
-            <label class="field-label">Due date</label>
-            <input class="modal-input" name="dueDate" type="date" value="2027-01-30" required />
-          </div>
-        </div>
-        <div class="field">
-          <label class="field-label">Brief description</label>
-          <textarea class="modal-textarea" name="description" placeholder="Scope, goals, and key deliverables…"></textarea>
-        </div>
-        <div class="modal-actions">
-          <button type="button" class="btn-sm-secondary" data-close-modal>Cancel</button>
-          <button type="submit" class="btn-sm-primary">Create project</button>
-        </div>
+        <div class="field"><label class="field-label">Brief description</label><textarea class="modal-textarea" name="description" placeholder="Scope, goals, and key deliverables…"></textarea></div>
+        <div class="modal-actions"><button type="button" class="btn-sm-secondary" data-close-modal>Cancel</button><button type="submit" class="btn-sm-primary">Create project</button></div>
       </form>
     `);
 
@@ -1081,9 +1255,7 @@
           { id: uid("m"), title: "Client review & polish", done: false },
           { id: uid("m"), title: "Final handover & invoice", done: false }
         ],
-        messages: [
-          { id: uid("msg"), author: "freelancer", sender: "You", time: "Just now", text: "Welcome to your new project portal! Milestones and files will show up here." }
-        ]
+        messages: [{ id: uid("msg"), author: "freelancer", sender: "You", time: "Just now", text: "Welcome to your new project portal!" }]
       };
       data.projects.unshift(prj);
       logActivity(`Created new project "${prj.title}"`, "blue");
@@ -1096,42 +1268,37 @@
   }
 
   function openNewDeliverableModal() {
+    let attachedDataUrl = "";
     showModal(`
-      <div class="modal-head">
-        <h2>Upload Deliverable</h2>
-        <button class="modal-close" data-close-modal aria-label="Close">${ICONS.close}</button>
-      </div>
+      <div class="modal-head"><h2>Upload Deliverable</h2><button class="modal-close" data-close-modal aria-label="Close">${ICONS.close}</button></div>
       <form class="modal-form" id="newDelForm">
-        <div class="field">
-          <label class="field-label">Deliverable title</label>
-          <input class="modal-input" name="title" placeholder="e.g. Landing Page Prototype" required />
-        </div>
+        <div class="field"><label class="field-label">Deliverable title</label><input class="modal-input" name="title" placeholder="e.g. Landing Page Prototype" required /></div>
         <div class="modal-grid-2">
-          <div class="field">
-            <label class="field-label">Project</label>
-            <select class="modal-select" name="projectId">
-              ${data.projects.map((p) => `<option value="${esc(p.id)}">${esc(p.title)}</option>`).join("")}
-            </select>
-          </div>
-          <div class="field">
-            <label class="field-label">Version</label>
-            <input class="modal-input" name="version" value="v1.0" required />
-          </div>
+          <div class="field"><label class="field-label">Project</label><select class="modal-select" name="projectId">${data.projects.map((p) => `<option value="${esc(p.id)}">${esc(p.title)}</option>`).join("")}</select></div>
+          <div class="field"><label class="field-label">Version</label><input class="modal-input" name="version" value="v1.0" required /></div>
         </div>
-        <div class="field">
-          <label class="field-label">File type / details</label>
-          <input class="modal-input" name="type" placeholder="Figma Link · PDF · 4K MP4" value="Figma Prototype · 6 Screens" required />
-        </div>
-        <div class="field">
-          <label class="field-label">Note for client</label>
-          <textarea class="modal-textarea" name="note" placeholder="Highlight what changed in this version…"></textarea>
-        </div>
-        <div class="modal-actions">
-          <button type="button" class="btn-sm-secondary" data-close-modal>Cancel</button>
-          <button type="submit" class="btn-sm-primary">Send for approval</button>
-        </div>
+        <div class="field"><label class="field-label">Attach preview image (optional, max 1MB)</label><input class="modal-input" type="file" id="delFileInput" accept="image/*" /></div>
+        <div class="field"><label class="field-label">External Figma / Drive / Loom URL (optional)</label><input class="modal-input" name="externalUrl" type="url" placeholder="https://figma.com/..." /></div>
+        <div class="field"><label class="field-label">File type / label</label><input class="modal-input" name="type" value="Figma Prototype · Preview" required /></div>
+        <div class="field"><label class="field-label">Note for client</label><textarea class="modal-textarea" name="note" placeholder="Highlight what changed in this version…"></textarea></div>
+        <div class="modal-actions"><button type="button" class="btn-sm-secondary" data-close-modal>Cancel</button><button type="submit" class="btn-sm-primary">Send for approval</button></div>
       </form>
     `);
+
+    document.getElementById("delFileInput").addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      if (file.size > 1024 * 1024) {
+        toast("Image must be under 1MB for browser storage", "error");
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        attachedDataUrl = String(reader.result);
+        toast("Preview image attached!", "success");
+      };
+      reader.readAsDataURL(file);
+    });
 
     document.getElementById("newDelForm").addEventListener("submit", (e) => {
       e.preventDefault();
@@ -1144,9 +1311,11 @@
         version: f.version.value.trim() || "v1.0",
         type: f.type.value.trim(),
         accent: accents[data.deliverables.length % accents.length],
+        previewUrl: attachedDataUrl,
+        externalUrl: f.externalUrl.value.trim(),
         status: "Pending Review",
         updatedAt: "Just now",
-        note: f.note.value.trim() || "Ready for your review — click Approve or Request changes."
+        note: f.note.value.trim() || "Ready for your review — click Approve or Changes."
       };
       data.deliverables.unshift(del);
       logActivity(`Uploaded ${del.title} (${del.version}) for review`, "blue");
@@ -1161,41 +1330,18 @@
   function openNewInvoiceModal() {
     const nextNum = `INV-${2040 + data.invoices.length + 1}`;
     showModal(`
-      <div class="modal-head">
-        <h2>Create Invoice</h2>
-        <button class="modal-close" data-close-modal aria-label="Close">${ICONS.close}</button>
-      </div>
+      <div class="modal-head"><h2>Create Invoice</h2><button class="modal-close" data-close-modal aria-label="Close">${ICONS.close}</button></div>
       <form class="modal-form" id="newInvForm">
         <div class="modal-grid-2">
-          <div class="field">
-            <label class="field-label">Invoice #</label>
-            <input class="modal-input" name="number" value="${nextNum}" required />
-          </div>
-          <div class="field">
-            <label class="field-label">Due date</label>
-            <input class="modal-input" name="dueDate" type="date" value="2027-01-15" required />
-          </div>
+          <div class="field"><label class="field-label">Invoice #</label><input class="modal-input" name="number" value="${nextNum}" required /></div>
+          <div class="field"><label class="field-label">Due date</label><input class="modal-input" name="dueDate" type="date" value="2027-01-15" required /></div>
         </div>
         <div class="modal-grid-2">
-          <div class="field">
-            <label class="field-label">Client</label>
-            <select class="modal-select" name="clientId">
-              ${data.clients.map((c) => `<option value="${esc(c.id)}">${esc(c.company)}</option>`).join("")}
-            </select>
-          </div>
-          <div class="field">
-            <label class="field-label">Amount (USD base)</label>
-            <input class="modal-input" name="amountUsd" type="number" min="10" step="10" value="950" required />
-          </div>
+          <div class="field"><label class="field-label">Client</label><select class="modal-select" name="clientId">${data.clients.map((c) => `<option value="${esc(c.id)}">${esc(c.company)}</option>`).join("")}</select></div>
+          <div class="field"><label class="field-label">Subtotal (USD base)</label><input class="modal-input" name="amountUsd" type="number" min="10" step="10" value="950" required /></div>
         </div>
-        <div class="field">
-          <label class="field-label">Line item description</label>
-          <input class="modal-input" name="desc" placeholder="e.g. Phase 2 Design & Delivery" required />
-        </div>
-        <div class="modal-actions">
-          <button type="button" class="btn-sm-secondary" data-close-modal>Cancel</button>
-          <button type="submit" class="btn-sm-primary">Issue invoice</button>
-        </div>
+        <div class="field"><label class="field-label">Line item description</label><input class="modal-input" name="desc" placeholder="e.g. Phase 2 Design & Delivery" required /></div>
+        <div class="modal-actions"><button type="button" class="btn-sm-secondary" data-close-modal>Cancel</button><button type="submit" class="btn-sm-primary">Issue invoice</button></div>
       </form>
     `);
 
@@ -1227,29 +1373,17 @@
 
   function openNewClientModal() {
     showModal(`
-      <div class="modal-head">
-        <h2>Add Client</h2>
-        <button class="modal-close" data-close-modal aria-label="Close">${ICONS.close}</button>
-      </div>
+      <div class="modal-head"><h2>Add Client</h2><button class="modal-close" data-close-modal aria-label="Close">${ICONS.close}</button></div>
       <form class="modal-form" id="newClientForm">
         <div class="modal-grid-2">
-          <div class="field">
-            <label class="field-label">Contact name</label>
-            <input class="modal-input" name="name" placeholder="Riya Sharma" required />
-          </div>
-          <div class="field">
-            <label class="field-label">Company</label>
-            <input class="modal-input" name="company" placeholder="Lumen Studios" required />
-          </div>
+          <div class="field"><label class="field-label">Contact name</label><input class="modal-input" name="name" placeholder="Riya Sharma" required /></div>
+          <div class="field"><label class="field-label">Company</label><input class="modal-input" name="company" placeholder="Lumen Studios" required /></div>
         </div>
-        <div class="field">
-          <label class="field-label">Email address</label>
-          <input class="modal-input" name="email" type="email" placeholder="riya@lumen.co" required />
+        <div class="modal-grid-2">
+          <div class="field"><label class="field-label">Email address</label><input class="modal-input" name="email" type="email" placeholder="riya@lumen.co" required /></div>
+          <div class="field"><label class="field-label">WhatsApp number</label><input class="modal-input" name="phone" placeholder="919876543210" /></div>
         </div>
-        <div class="modal-actions">
-          <button type="button" class="btn-sm-secondary" data-close-modal>Cancel</button>
-          <button type="submit" class="btn-sm-primary">Add client</button>
-        </div>
+        <div class="modal-actions"><button type="button" class="btn-sm-secondary" data-close-modal>Cancel</button><button type="submit" class="btn-sm-primary">Add client</button></div>
       </form>
     `);
 
@@ -1262,6 +1396,7 @@
         name: f.name.value.trim(),
         company: f.company.value.trim(),
         email: f.email.value.trim(),
+        phone: f.phone.value.trim(),
         color: colors[data.clients.length % colors.length],
         joined: new Date().toISOString().slice(0, 10)
       };
@@ -1279,17 +1414,11 @@
     const d = data.deliverables.find((x) => x.id === delId);
     if (!d) return;
     showModal(`
-      <div class="modal-head">
-        <h2>Request Changes</h2>
-        <button class="modal-close" data-close-modal aria-label="Close">${ICONS.close}</button>
-      </div>
+      <div class="modal-head"><h2>Request Changes</h2><button class="modal-close" data-close-modal aria-label="Close">${ICONS.close}</button></div>
       <form class="modal-form" id="changesForm">
         <p style="margin:0;font-size:.84rem;color:var(--text-secondary)">Tell the studio what needs adjusting on <strong>${esc(d.title)} (${esc(d.version)})</strong>.</p>
         <textarea class="modal-textarea" name="note" placeholder="e.g. Make headline slightly larger on mobile…" required></textarea>
-        <div class="modal-actions">
-          <button type="button" class="btn-sm-secondary" data-close-modal>Cancel</button>
-          <button type="submit" class="btn-sm-danger">Send revision note</button>
-        </div>
+        <div class="modal-actions"><button type="button" class="btn-sm-secondary" data-close-modal>Cancel</button><button type="submit" class="btn-sm-danger">Send revision note</button></div>
       </form>
     `);
     document.getElementById("changesForm").addEventListener("submit", (e) => {
@@ -1306,7 +1435,7 @@
   }
 
   /* ======================================================================
-     Global Event Delegation
+     Global Events
      ====================================================================== */
 
   let eventsBound = false;
@@ -1333,9 +1462,7 @@
       const roleBtn = target.closest("[data-role]");
       if (roleBtn) {
         roleMode = roleBtn.dataset.role;
-        if (roleMode === "client" && !previewClientId && data.clients[0]) {
-          previewClientId = data.clients[0].id;
-        }
+        if (roleMode === "client" && !previewClientId && data.clients[0]) previewClientId = data.clients[0].id;
         renderShell();
         toast(roleMode === "client" ? "Viewing as client — shareable preview" : "Back to Freelancer Studio", "info");
         return;
@@ -1351,16 +1478,33 @@
         return;
       }
 
-      if (target.closest("[data-open-nav]")) {
-        root().classList.add("is-nav-open");
+      const accentBtn = target.closest("[data-accent]");
+      if (accentBtn) {
+        data.settings.accentHex = accentBtn.dataset.accent;
+        saveData();
+        renderShell();
+        toast("Accent color updated!", "success");
         return;
       }
 
-      if (target.closest("[data-close-nav]")) {
-        root().classList.remove("is-nav-open");
+      const planBtn = target.closest("[data-select-plan]");
+      if (planBtn) {
+        data.settings.plan = planBtn.dataset.selectPlan;
+        saveData();
+        renderShell();
+        toast(`Switched preview plan to ${planBtn.dataset.selectPlan.toUpperCase()}`, "success");
         return;
       }
 
+      if (target.closest("[data-export-csv]")) { exportInvoicesCsv(); return; }
+      if (target.closest("[data-export-json]")) {
+        downloadFile("vela-studio-backup.json", JSON.stringify(data, null, 2), "application/json");
+        toast("Downloaded workspace backup JSON!", "success");
+        return;
+      }
+
+      if (target.closest("[data-open-nav]")) { root().classList.add("is-nav-open"); return; }
+      if (target.closest("[data-close-nav]")) { root().classList.remove("is-nav-open"); return; }
       if (target.closest("[data-toggle-theme]")) {
         if (window.VelaUI) {
           window.VelaUI.setTheme(window.VelaUI.getTheme() === "dark" ? "light" : "dark");
@@ -1368,19 +1512,14 @@
         }
         return;
       }
-
       if (target.closest("[data-reset-demo]")) {
-        data = clone(window.VELA_SEED_DATA);
+        data = ensureSettings(clone(window.VELA_SEED_DATA));
         saveData();
         renderShell();
         toast("Demo workspace restored", "info");
         return;
       }
-
-      if (target.closest("[data-signout]")) {
-        closeStudio();
-        return;
-      }
+      if (target.closest("[data-signout]")) { closeStudio(); return; }
 
       const filterBtn = target.closest("[data-filter-group]");
       if (filterBtn) {
@@ -1399,11 +1538,39 @@
         return;
       }
 
-      const openPrj = target.closest("[data-open-project]");
-      if (openPrj) {
-        openProjectDrawer(openPrj.dataset.openProject);
+      const previewDel = target.closest("[data-preview-del]");
+      if (previewDel) { openDeliverablePreview(previewDel.dataset.previewDel); return; }
+
+      const remindInv = target.closest("[data-remind-inv]");
+      if (remindInv) {
+        const inv = data.invoices.find((i) => i.id === remindInv.dataset.remindInv);
+        if (!inv) return;
+        const c = getClient(inv.clientId);
+        const payNote = data.settings.paymentLink ? `\nPay here: ${data.settings.paymentLink}` : "";
+        openReminderModal({
+          client: c,
+          subject: `Friendly reminder: Invoice ${inv.number} (${money(invoiceGrandTotalUsd(inv))})`,
+          body: `Hi ${c.name},\n\nQuick friendly reminder that invoice ${inv.number} for ${money(invoiceGrandTotalUsd(inv))} is ${inv.status === "Overdue" ? "past due" : "due on " + fmtDate(inv.dueDate)}.${payNote}\n\nThanks!\n— ${data.settings.studioName}`
+        });
         return;
       }
+
+      const remindDel = target.closest("[data-remind-del]");
+      if (remindDel) {
+        const d = data.deliverables.find((x) => x.id === remindDel.dataset.remindDel);
+        if (!d) return;
+        const p = getProject(d.projectId);
+        const c = getClient(p ? p.clientId : "");
+        openReminderModal({
+          client: c,
+          subject: `Ready for review: ${d.title} (${d.version})`,
+          body: `Hi ${c.name},\n\n${d.title} (${d.version}) is uploaded in your ${data.settings.studioName} portal and ready for your review.\n\nPlease take a quick look and click Approve or leave any notes when you get a moment!\n— ${data.settings.studioName}`
+        });
+        return;
+      }
+
+      const openPrj = target.closest("[data-open-project]");
+      if (openPrj) { openProjectDrawer(openPrj.dataset.openProject); return; }
 
       const approveBtn = target.closest("[data-approve-del]");
       if (approveBtn) {
@@ -1413,6 +1580,7 @@
           d.updatedAt = "Just now";
           logActivity(`Approved deliverable: ${d.title} (${d.version})`, "success");
           saveData();
+          closeModal();
           renderShell();
           if (approveBtn.dataset.reopenProject) openProjectDrawer(approveBtn.dataset.reopenProject);
           toast(`${d.title} approved!`, "success");
@@ -1421,17 +1589,14 @@
       }
 
       const revBtn = target.closest("[data-request-changes]");
-      if (revBtn) {
-        openChangesModal(revBtn.dataset.requestChanges);
-        return;
-      }
+      if (revBtn) { openChangesModal(revBtn.dataset.requestChanges); return; }
 
       const payBtn = target.closest("[data-pay-inv]");
       if (payBtn) {
         const inv = data.invoices.find((i) => i.id === payBtn.dataset.payInv);
         if (inv) {
           inv.status = "Paid";
-          logActivity(`${inv.number} marked Paid (${money(inv.amountUsd)})`, "success");
+          logActivity(`${inv.number} marked Paid (${money(invoiceGrandTotalUsd(inv))})`, "success");
           saveData();
           closeModal();
           renderShell();
@@ -1441,28 +1606,12 @@
       }
 
       const viewInv = target.closest("[data-view-inv]");
-      if (viewInv) {
-        openInvoiceModal(viewInv.dataset.viewInv);
-        return;
-      }
+      if (viewInv) { openInvoiceModal(viewInv.dataset.viewInv); return; }
 
       const cpPortal = target.closest("[data-copy-portal]");
-      if (cpPortal) {
-        copyLink("client portal", `portal/${cpPortal.dataset.copyPortal}`);
-        return;
-      }
-
+      if (cpPortal) { copyLink("client portal", `portal/${cpPortal.dataset.copyPortal}`); return; }
       const cpDel = target.closest("[data-copy-del]");
-      if (cpDel) {
-        copyLink("deliverable", `deliverable/${cpDel.dataset.copyDel}`);
-        return;
-      }
-
-      const cpInv = target.closest("[data-copy-inv]");
-      if (cpInv) {
-        copyLink("invoice", `invoice/${cpInv.dataset.copyInv}`);
-        return;
-      }
+      if (cpDel) { copyLink("deliverable", `deliverable/${cpDel.dataset.copyDel}`); return; }
     });
 
     document.addEventListener("change", (e) => {
@@ -1487,13 +1636,10 @@
     });
 
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && modalRoot().innerHTML) {
-        closeModal();
-      }
+      if (e.key === "Escape" && modalRoot().innerHTML) closeModal();
     });
   }
 
-  /* Public API */
   function openStudio(userSession) {
     data = loadData();
     session = userSession;
@@ -1503,9 +1649,10 @@
     activePage = "overview";
     bindEvents();
 
+    if (landingEl()) landingEl().hidden = true;
     authShell().hidden = true;
     root().hidden = false;
-    document.title = `Vela Studio — Client Portal`;
+    document.title = `${data.settings.studioName} — Client Portal`;
     renderShell();
   }
 
@@ -1513,6 +1660,7 @@
     saveSession(null);
     closeModal();
     root().hidden = true;
+    if (landingEl()) landingEl().hidden = true;
     authShell().hidden = false;
     document.title = `Sign in — Vela Studio`;
     const pwd = document.getElementById("signinPassword");
@@ -1523,9 +1671,7 @@
   function restoreSession() {
     try {
       const raw = localStorage.getItem(STORE_SESSION);
-      if (raw) {
-        openStudio(JSON.parse(raw));
-      }
+      if (raw) openStudio(JSON.parse(raw));
     } catch (e) {}
   }
 

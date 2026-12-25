@@ -17,6 +17,7 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2309090B'/%3E%3Cpath d='M9 22L16 8l7 14-7-4-7 4z' fill='%23FAFAFA'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="studio.css" />
+  <link rel="stylesheet" href="landing.css" />
 
   <script>
     // Prevent theme flash before first paint
@@ -30,6 +31,9 @@
   </script>
 </head>
 <body>
+  <!-- Public SaaS Landing & Pricing Page -->
+  <div id="landingPage" class="landing-shell" hidden></div>
+
   <div class="app-shell" id="authShell">
     <!-- Left Hero Showcase -->
     <aside class="hero-pane" aria-label="Brand showcase">
@@ -142,7 +146,16 @@
           <span class="brand-name" data-brand-name>Vela</span>
         </a>
 
-        <div class="topbar-actions">
+        <div class="topbar-actions" style="display:flex;align-items:center;gap:8px;">
+          <button
+            type="button"
+            class="theme-toggle"
+            data-back-landing
+            aria-label="Back to home and pricing"
+            title="Back to home & pricing"
+          >
+            ← Home
+          </button>
           <button
             type="button"
             class="theme-toggle"
@@ -631,5 +644,6 @@
   <script src="studio-data.js"></script>
   <script src="studio.js"></script>
   <script src="app.js"></script>
+  <script src="landing.js"></script>
 </body>
 </html>
