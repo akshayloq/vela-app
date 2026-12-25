@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign in — Vela</title>
+  <meta name="description" content="Sign in or create your Vela account." />
+
+  <!-- Optional web fonts (graceful system fallbacks when offline) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2309090B'/%3E%3Cpath d='M9 22L16 8l7 14-7-4-7 4z' fill='%23FAFAFA'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css" />
+
+  <script>
+    // Prevent theme flash before first paint
+    (function () {
+      try {
+        var saved = localStorage.getItem("vela_theme");
+        var theme = saved === "light" || saved === "dark" ? saved : "dark";
+        document.documentElement.setAttribute("data-theme", theme);
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Hero Showcase -->
+    <aside class="hero-pane" aria-label="Brand showcase">
+      <div class="hero-frame" id="heroFrame">
+        <!-- Layered artwork fallback + live WebGL glass shader + optional images -->
+        <div class="hero-media" id="heroMedia" aria-hidden="true">
+          <div class="hero-fallback hero-fallback--dark"></div>
+          <div class="hero-fallback hero-fallback--light"></div>
+          <canvas id="heroShader" class="hero-shader"></canvas>
+          <img
+            id="heroImgDark"
+            class="hero-img hero-img--dark"
+            src="assets/hero-dark.jpg"
+            alt=""
+            decoding="async"
+          />
+          <img
+            id="heroImgLight"
+            class="hero-img hero-img--light"
+            src="assets/hero-light.jpg"
+            alt=""
+            decoding="async"
+          />
+        </div>
+
+        <div class="hero-scrim" aria-hidden="true"></div>
+        <div class="hero-grain" aria-hidden="true"></div>
+        <div class="hero-vignette" aria-hidden="true"></div>
+
+        <!-- Top Hero Bar -->
+        <div class="hero-top">
+          <a href="#" class="brand-lockup" aria-label="Vela home">
+            <span class="brand-mark" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <path
+                  d="M4.5 18.75L12 4.25L19.5 18.75L12 14.35L4.5 18.75Z"
+                  fill="currentColor"
+                />
+                <path
+                  d="M12 4.25L19.5 18.75L12 14.35V4.25Z"
+                  fill="currentColor"
+                  fill-opacity="0.45"
+                />
+              </svg>
+            </span>
+            <span class="brand-name" data-brand-name>Vela</span>
+            <span class="brand-divider" aria-hidden="true"></span>
+            <span class="brand-tagline" data-brand-tagline>Workspace</span>
+          </a>
+
+          <div class="hero-badge" id="heroBadge">
+            <span class="hero-badge-dot" aria-hidden="true"></span>
+            <span id="heroBadgeText">Early Access · 2027</span>
+          </div>
+        </div>
+
+        <!-- Bottom Editorial Carousel -->
+        <div class="hero-bottom">
+          <div class="hero-slide" id="heroSlide" aria-live="polite">
+            <p class="hero-meta" id="heroMeta">Design · Craft · Velocity</p>
+            <h2 class="hero-title" id="heroTitle">
+              Every great idea deserves a calm place to begin.
+            </h2>
+            <p class="hero-subtitle" id="heroSubtitle">
+              Sign in to pick up right where you left off across every device, synced effortlessly in real time.
+            </p>
+          </div>
+
+          <div class="hero-controls">
+            <div class="hero-dots" id="heroDots" role="tablist" aria-label="Feature highlights"></div>
+            <div class="hero-nav-btns">
+              <button
+                type="button"
+                class="hero-nav-btn"
+                id="heroPrev"
+                aria-label="Previous highlight"
+              >
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M10 3.5L5.5 8L10 12.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                class="hero-nav-btn"
+                id="heroNext"
+                aria-label="Next highlight"
+              >
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M6 3.5L10.5 8L6 12.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Right Auth Workspace -->
+    <main class="auth-pane">
+      <div class="auth-ambient" aria-hidden="true"></div>
+
+      <!-- Top Bar -->
+      <header class="auth-topbar">
+        <a href="#" class="brand-lockup brand-lockup--mobile" aria-label="Vela home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+              <path d="M4.5 18.75L12 4.25L19.5 18.75L12 14.35L4.5 18.75Z" fill="currentColor" />
+            </svg>
+          </span>
+          <span class="brand-name" data-brand-name>Vela</span>
+        </a>
+
+        <div class="topbar-actions">
+          <button
+            type="button"
+            class="theme-toggle"
+            id="themeToggle"
+            aria-label="Switch color theme"
+            title="Toggle light/dark mode"
+          >
+            <span class="theme-icon theme-icon--sun" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                <circle cx="12" cy="12" r="4.2" stroke="currentColor" stroke-width="1.8" />
+                <path d="M12 2.5V5M12 19V21.5M4.9 4.9L6.7 6.7M17.3 17.3L19.1 19.1M2.5 12H5M19 12H21.5M4.9 19.1L6.7 17.3M17.3 6.7L19.1 4.9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+              </svg>
+            </span>
+            <span class="theme-icon theme-icon--moon" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+                <path d="M20.4 14.6A8.5 8.5 0 0 1 9.4 3.6a8.6 8.6 0 1 0 11 11Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </span>
+            <span class="theme-label" id="themeLabel">Light</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Centered Form Column -->
+      <div class="auth-center">
+        <div class="auth-card" id="authCard">
+          <!-- Segmented Quick Switcher (shown on sign in / sign up) -->
+          <div class="mode-tabs" id="modeTabs" role="tablist" aria-label="Authentication mode">
+            <span class="mode-tab-indicator" id="modeTabIndicator" aria-hidden="true"></span>
+            <button
+              type="button"
+              role="tab"
+              class="mode-tab is-active"
+              id="tabSignIn"
+              data-switch-view="signin"
+              aria-selected="true"
+            >
+              Sign in
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="mode-tab"
+              id="tabSignUp"
+              data-switch-view="signup"
+              aria-selected="false"
+            >
+              Create account
+            </button>
+          </div>
+
+          <div class="view-stage">
+            <!-- VIEW 1: SIGN IN -->
+            <section class="auth-view is-active" id="view-signin" aria-labelledby="signinHeading">
+              <div class="view-header">
+                <h1 class="view-title" id="signinHeading">Welcome back</h1>
+                <p class="view-subtitle" id="signinSubheading">
+                  Sign in to your account to continue.
+                </p>
+              </div>
+
+              <div class="social-row" data-social-slot></div>
+
+              <div class="divider" role="separator">
+                <span>or continue with email</span>
+              </div>
+
+              <form class="auth-form" id="signInForm" novalidate>
+                <div class="field">
+                  <label class="field-label" for="signinEmail">Email address</label>
+                  <div class="input-wrap">
+                    <span class="input-icon" aria-hidden="true">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                        <rect x="3" y="5" width="18" height="14" rx="3" stroke="currentColor" stroke-width="1.7" />
+                        <path d="M4 7.5L11.1 12.6a1.5 1.5 0 0 0 1.8 0L20 7.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                    </span>
+                    <input
+                      id="signinEmail"
+                      name="email"
+                      type="email"
+                      class="input"
+                      placeholder="name@company.com"
+                      autocomplete="email"
+                      spellcheck="false"
+                      aria-describedby="signinEmailError"
+                      required
+                    />
+                  </div>
+                  <p class="field-error" id="signinEmailError" role="alert"></p>
+                </div>
+
+                <div class="field">
+                  <div class="field-label-row">
+                    <label class="field-label" for="signinPassword">Password</label>
+                    <button
+                      type="button"
+                      class="text-link text-link--sm"
+                      data-switch-view="forgot"
+                    >
+                      Forgot password?
+                    </button>
+                  </div>
+                  <div class="input-wrap">
+                    <span class="input-icon" aria-hidden="true">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                        <rect x="4" y="10.5" width="16" height="10" rx="2.5" stroke="currentColor" stroke-width="1.7" />
+                        <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+                      </svg>
+                    </span>
+                    <input
+                      id="signinPassword"
+                      name="password"
+                      type="password"
+                      class="input input--with-action"
+                      placeholder="Enter your password"
+                      autocomplete="current-password"
+                      aria-describedby="signinPasswordError"
+                      required
+                    />
+                    <span class="caps-pill" aria-hidden="true">CAPS</span>
+                    <button
+                      type="button"
+                      class="input-action"
+                      data-toggle-password="signinPassword"
+                      aria-label="Show password"
+                      aria-pressed="false"
+                    >
+                      <svg class="icon-eye" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+                        <circle cx="12" cy="12" r="2.8" stroke="currentColor" stroke-width="1.7" />
+                      </svg>
+                      <svg class="icon-eye-off" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path d="M3 3L21 21" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+                        <path d="M10.5 5.6A9.8 9.8 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17.4 17.4 0 0 1-3.1 4M6.6 6.7A16.8 16.8 0 0 0 2.5 12s3.5 6.5 9.5 6.5a9.4 9.4 0 0 0 4.2-.95" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                        <path d="M9.9 9.9a2.8 2.8 0 0 0 4.2 4.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+                      </svg>
+                    </button>
+                  </div>
+                  <p class="field-error" id="signinPasswordError" role="alert"></p>
+                </div>
+
+                <div class="form-row">
+                  <label class="checkbox">
+                    <input type="checkbox" id="rememberMe" checked />
+                    <span class="checkbox-box" aria-hidden="true">
+                      <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
+                        <path d="M2.2 6.2L4.8 8.8L9.8 3.2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                    </span>
+                    <span class="checkbox-label">Keep me signed in for 30 days</span>
+                  </label>
+                </div>
+
+                <button type="submit" class="btn-primary" id="signInSubmit">
+                  <span class="btn-glow" aria-hidden="true"></span>
+                  <span class="btn-label">Sign in</span>
+                  <span class="btn-arrow" aria-hidden="true">
+                    <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+                      <path d="M3 8H13M13 8L8.8 3.8M13 8L8.8 12.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                  </span>
+                  <span class="btn-spinner" aria-hidden="true"></span>
+                </button>
+              </form>
+
+              <p class="view-switch-line">
+                New here?
+                <button type="button" class="text-link" data-switch-view="signup">
+                  Create an account
+                </button>
+              </p>
+            </section>
+
+            <!-- VIEW 2: SIGN UP -->
+            <section class="auth-view" id="view-signup" aria-labelledby="signupHeading" hidden>
+              <div class="view-header">
+                <h1 class="view-title" id="signupHeading">Create your account</h1>
+                <p class="view-subtitle" id="signupSubheading">
+                  Get started in seconds — no credit card required.
+                </p>
+              </div>
+
+              <div class="social-row" data-social-slot></div>
+
+              <div class="divider" role="separator">
+                <span>or register with email</span>
+              </div>
+
+              <form class="auth-form" id="signUpForm" novalidate>
+                <div class="field">
+                  <label class="field-label" for="signupName">Full name</label>
+                  <div class="input-wrap">
+                    <span class="input-icon" aria-hidden="true">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                        <circle cx="12" cy="8.2" r="3.6" stroke="currentColor" stroke-width="1.7" />
+                        <path d="M5 19.5c0-3.3 3.1-5.5 7-5.5s7 2.2 7 5.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+                      </svg>
+                    </span>
+                    <input
+                      id="signupName"
+                      name="name"
+                      type="text"
+                      class="input"
+                      placeholder="Alex Morgan"
+                      autocomplete="name"
+                      aria-describedby="signupNameError"
+                      required
+                    />
+                  </div>
+                  <p class="field-error" id="signupNameError" role="alert"></p>
+                </div>
+
+                <div class="field">
+                  <label class="field-label" for="signupEmail">Email address</label>
+                  <div class="input-wrap">
+                    <span class="input-icon" aria-hidden="true">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                        <rect x="3" y="5" width="18" height="14" rx="3" stroke="currentColor" stroke-width="1.7" />
+                        <path d="M4 7.5L11.1 12.6a1.5 1.5 0 0 0 1.8 0L20 7.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                    </span>
+                    <input
+                      id="signupEmail"
+                      name="email"
+                      type="email"
+                      class="input"
+                      placeholder="name@company.com"
+                      autocomplete="email"
+                      spellcheck="false"
+                      aria-describedby="signupEmailError"
+                      required
+                    />
+                  </div>
+                  <p class="field-error" id="signupEmailError" role="alert"></p>
+                </div>
+
+                <div class="field">
+                  <label class="field-label" for="signupPassword">Password</label>
+                  <div class="input-wrap">
+                    <span class="input-icon" aria-hidden="true">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                        <rect x="4" y="10.5" width="16" height="10" rx="2.5" stroke="currentColor" stroke-width="1.7" />
+                        <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+                      </svg>
+                    </span>
+                    <input
+                      id="signupPassword"
+                      name="password"
+                      type="password"
+                      class="input input--with-action"
+                      placeholder="Create a strong password"
+                      autocomplete="new-password"
+                      aria-describedby="strengthText signupPasswordError"
+                      required
+                    />
+                    <span class="caps-pill" aria-hidden="true">CAPS</span>
+                    <button
+                      type="button"
+                      class="input-action"
+                      data-toggle-password="signupPassword"
+                      aria-label="Show password"
+                      aria-pressed="false"
+                    >
+                      <svg class="icon-eye" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+                        <circle cx="12" cy="12" r="2.8" stroke="currentColor" stroke-width="1.7" />
+                      </svg>
+                      <svg class="icon-eye-off" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path d="M3 3L21 21" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+                        <path d="M10.5 5.6A9.8 9.8 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17.4 17.4 0 0 1-3.1 4M6.6 6.7A16.8 16.8 0 0 0 2.5 12s3.5 6.5 9.5 6.5a9.4 9.4 0 0 0 4.2-.95" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                        <path d="M9.9 9.9a2.8 2.8 0 0 0 4.2 4.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+                      </svg>
+                    </button>
+                  </div>
+
+                  <!-- Password Strength Meter -->
+                  <div class="strength" id="strengthMeter" data-level="0" hidden>
+                    <div class="strength-bars" aria-hidden="true">
+                      <span></span><span></span><span></span><span></span>
+                    </div>
+                    <div class="strength-meta">
+                      <span class="strength-label" id="strengthText" aria-live="polite">Too weak</span>
+                      <div class="strength-hints">
+                        <span class="hint" data-rule="length">8+</span>
+                        <span class="hint" data-rule="case">Aa</span>
+                        <span class="hint" data-rule="number">123</span>
+                        <span class="hint" data-rule="symbol">#$</span>
+                      </div>
+                    </div>
+                  </div>
+                  <p class="field-error" id="signupPasswordError" role="alert"></p>
+                </div>
+
+                <div class="form-row">
+                  <label class="checkbox">
+                    <input type="checkbox" id="acceptTerms" />
+                    <span class="checkbox-box" aria-hidden="true">
+                      <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
+                        <path d="M2.2 6.2L4.8 8.8L9.8 3.2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                    </span>
+                    <span class="checkbox-label">
+                      I agree to the <a href="#terms" class="inline-link">Terms</a> and <a href="#privacy" class="inline-link">Privacy Policy</a>
+                    </span>
+                  </label>
+                  <p class="field-error" id="termsError" role="alert"></p>
+                </div>
+
+                <button type="submit" class="btn-primary" id="signUpSubmit">
+                  <span class="btn-glow" aria-hidden="true"></span>
+                  <span class="btn-label">Create account</span>
+                  <span class="btn-arrow" aria-hidden="true">
+                    <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+                      <path d="M3 8H13M13 8L8.8 3.8M13 8L8.8 12.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                  </span>
+                  <span class="btn-spinner" aria-hidden="true"></span>
+                </button>
+              </form>
+
+              <p class="view-switch-line">
+                Already have an account?
+                <button type="button" class="text-link" data-switch-view="signin">
+                  Sign in
+                </button>
+              </p>
+            </section>
+
+            <!-- VIEW 3: FORGOT PASSWORD -->
+            <section class="auth-view" id="view-forgot" aria-labelledby="forgotHeading" hidden>
+              <button type="button" class="back-link" data-switch-view="signin">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M10 3.5L5.5 8L10 12.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span>Back to sign in</span>
+              </button>
+
+              <div class="icon-badge" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                  <path d="M4 12a8 8 0 1 1 2.34 5.66" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+                  <path d="M4 17v-5h5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                  <path d="M12 8.5v3.7l2.5 1.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </div>
+
+              <div id="forgotFormState">
+                <div class="view-header">
+                  <h1 class="view-title" id="forgotHeading">Reset your password</h1>
+                  <p class="view-subtitle" id="forgotSubheading">
+                    Enter the email linked to your account and we'll send a reset link.
+                  </p>
+                </div>
+
+                <form class="auth-form" id="forgotForm" novalidate>
+                  <div class="field">
+                    <label class="field-label" for="forgotEmail">Email address</label>
+                    <div class="input-wrap">
+                      <span class="input-icon" aria-hidden="true">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                          <rect x="3" y="5" width="18" height="14" rx="3" stroke="currentColor" stroke-width="1.7" />
+                          <path d="M4 7.5L11.1 12.6a1.5 1.5 0 0 0 1.8 0L20 7.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
+                      </span>
+                      <input
+                        id="forgotEmail"
+                        name="email"
+                        type="email"
+                        class="input"
+                        placeholder="name@company.com"
+                        autocomplete="email"
+                        spellcheck="false"
+                        aria-describedby="forgotEmailError"
+                        required
+                      />
+                    </div>
+                    <p class="field-error" id="forgotEmailError" role="alert"></p>
+                  </div>
+
+                  <button type="submit" class="btn-primary" id="forgotSubmit">
+                    <span class="btn-glow" aria-hidden="true"></span>
+                    <span class="btn-label">Send reset link</span>
+                    <span class="btn-arrow" aria-hidden="true">
+                      <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+                        <path d="M3 8H13M13 8L8.8 3.8M13 8L8.8 12.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                    </span>
+                    <span class="btn-spinner" aria-hidden="true"></span>
+                  </button>
+                </form>
+              </div>
+
+              <div id="forgotSentState" class="forgot-sent" hidden>
+                <div class="view-header">
+                  <h1 class="view-title">Check your inbox</h1>
+                  <p class="view-subtitle">
+                    We sent a password reset link to <strong class="em-strong" id="forgotSentEmail"></strong>.
+                  </p>
+                </div>
+
+                <div class="info-strip">
+                  Didn't receive it? Check spam or request another link below.
+                </div>
+
+                <button type="button" class="btn-secondary" id="resendBtn" disabled>
+                  Resend link in 30s
+                </button>
+                <button type="button" class="btn-primary" data-switch-view="signin">
+                  <span class="btn-glow" aria-hidden="true"></span>
+                  <span class="btn-label">Return to sign in</span>
+                </button>
+              </div>
+            </section>
+
+            <!-- VIEW 4: SIGNED IN DEMO STATE -->
+            <section class="auth-view" id="view-success" aria-labelledby="successHeading" hidden>
+              <div class="success-panel">
+                <div class="success-ring" aria-hidden="true">
+                  <svg width="30" height="30" viewBox="0 0 28 28" fill="none">
+                    <path
+                      class="check-path"
+                      d="M6.5 14.5L11.6 19.5L21.5 9"
+                      stroke="currentColor"
+                      stroke-width="2.4"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                </div>
+
+                <div class="view-header view-header--center">
+                  <h1 class="view-title" id="successHeading">You're signed in</h1>
+                  <p class="view-subtitle" id="successSubtitle">
+                    Welcome back to your workspace.
+                  </p>
+                </div>
+
+                <div class="profile-chip">
+                  <span class="avatar" id="successAvatar">VM</span>
+                  <div class="profile-meta">
+                    <strong id="successName">Alex Morgan</strong>
+                    <span id="successEmail">alex@vela.app</span>
+                  </div>
+                  <span class="provider-pill" id="successProvider">Email</span>
+                </div>
+
+                <div class="demo-note">
+                  <strong>Interactive preview active.</strong> Once you share what your app does, we'll connect real authentication and route this right into your home screen.
+                </div>
+
+                <div class="success-actions">
+                  <button type="button" class="btn-primary" id="signOutBtn">
+                    <span class="btn-glow" aria-hidden="true"></span>
+                    <span class="btn-label">Sign out &amp; test again</span>
+                  </button>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+
+      <!-- Footer -->
+      <footer class="auth-footer">
+        <span id="footerCopyright">© 2027 Vela Inc.</span>
+        <div class="footer-links">
+          <a href="#terms" id="footerTerms">Terms</a>
+          <span aria-hidden="true">·</span>
+          <a href="#privacy" id="footerPrivacy">Privacy</a>
+          <span aria-hidden="true">·</span>
+          <a href="#help" data-toast-trigger="Help center links connect once your app is configured.">Help</a>
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Toast container -->
+  <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="config.js"></script>
+  <script src="hero-shader.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
