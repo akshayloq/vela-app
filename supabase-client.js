@@ -53,6 +53,25 @@
   }
 
   /* ---- Auth ---- */
+  let cachedProviders = null;
+
+  async function getEnabledProviders() {
+    if (cachedProviders) return cachedProviders;
+    const k = getKeys();
+    if (!k.url || !k.key) return null;
+    try {
+      const res = await fetch(`${k.url}/auth/v1/settings`, {
+        headers: { apikey: k.key }
+      });
+      if (!res.ok) return null;
+      const json = await res.json();
+      cachedProviders = (json && json.external) || null;
+      return cachedProviders;
+    } catch (e) {
+      return null;
+    }
+  }
+
   async function getSession() {
     const sb = getClient();
     if (!sb) return null;
@@ -440,6 +459,7 @@
     getKeys,
     saveKeys,
     isConfigured,
+    getEnabledProviders,
     getSession,
     signUp,
     signIn,

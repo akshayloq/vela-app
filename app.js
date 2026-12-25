@@ -442,6 +442,34 @@
     );
   }
 
+  /* Live OAuth provider sync (hides unconfigured Supabase providers to prevent 400 errors) */
+  let enabledProviders = null;
+
+  async function syncOAuthButtons() {
+    if (!window.VelaCloud || !window.VelaCloud.isConfigured()) return;
+    const ext = await window.VelaCloud.getEnabledProviders();
+    if (!ext) return;
+    enabledProviders = ext;
+
+    document.querySelectorAll("[data-social-slot]").forEach((slot) => {
+      let visibleCount = 0;
+      slot.querySelectorAll("[data-provider]").forEach((btn) => {
+        const pid = btn.dataset.provider;
+        const on = Boolean(ext[pid]);
+        btn.hidden = !on;
+        if (on) visibleCount += 1;
+      });
+      slot.hidden = visibleCount === 0;
+      if (visibleCount > 0) {
+        slot.style.gridTemplateColumns = `repeat(${visibleCount}, minmax(0, 1fr))`;
+      }
+      const next = slot.nextElementSibling;
+      if (next && next.classList.contains("divider")) {
+        next.hidden = visibleCount === 0;
+      }
+    });
+  }
+
   /* Form handlers & field interactions */
   function initForms() {
     // View switcher clicks
@@ -465,15 +493,20 @@
         const provider = socialBtn.dataset.label || socialBtn.dataset.provider;
         const providerId = socialBtn.dataset.provider;
         if (window.VelaCloud && window.VelaCloud.isConfigured()) {
-          if (providerId === "apple") {
-            showToast("Enable Apple OAuth in Supabase Auth settings (Google & GitHub work out of the box).", "info", 4200);
-            return;
-          }
           socialBtn.disabled = true;
-          showToast(`Redirecting to ${provider}…`, "info", 1500);
-          window.VelaCloud.signInOAuth(providerId).then(({ error }) => {
-            socialBtn.disabled = false;
-            if (error) showToast(error.message || "OAuth sign-in failed", "error");
+          window.VelaCloud.getEnabledProviders().then((ext) => {
+            if (!ext || !ext[providerId]) {
+              socialBtn.disabled = false;
+              showToast(`${provider} sign-in isn't enabled in Supabase yet — use Email & Password below.`, "info", 4200);
+              const emailEl = document.getElementById(currentView === "signup" ? "signupEmail" : "signinEmail");
+              if (emailEl) emailEl.focus();
+              return;
+            }
+            showToast(`Redirecting to ${provider}…`, "info", 1500);
+            window.VelaCloud.signInOAuth(providerId).then(({ error }) => {
+              socialBtn.disabled = false;
+              if (error) showToast(error.message || "OAuth sign-in failed", "error");
+            });
           });
           return;
         }
@@ -765,6 +798,7 @@
   initHero();
   initButtonGlow();
   initForms();
+  syncOAuthButtons();
 
   // Auto-restore saved studio session on refresh
   if (window.VelaStudio && typeof window.VelaStudio.restoreSession === "function") {
