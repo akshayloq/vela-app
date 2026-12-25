@@ -294,10 +294,10 @@
     const kpis =
       roleMode === "freelancer"
         ? [
-            { label: "Total Collected", val: money(paidTotal), meta: "+37% vs last month", cls: "kpi-meta--up", icon: ICONS.invoices },
-            { label: "Pending Invoices", val: money(pendingTotal), meta: overdueCount ? `${overdueCount} overdue reminder` : "All on schedule", cls: overdueCount ? "kpi-meta--warn" : "", icon: ICONS.overview },
-            { label: "Active Projects", val: activeCount, meta: `${data.clients.length} total clients`, cls: "", icon: ICONS.projects },
-            { label: "Awaiting Approval", val: reviewQueue.length, meta: reviewQueue.length ? "Ready for client sign-off" : "Inbox zero", cls: reviewQueue.length ? "kpi-meta--warn" : "kpi-meta--up", icon: ICONS.deliverables }
+            { label: "Total Collected", val: money(paidTotal), meta: paidTotal > 0 ? "Paid invoices to date" : "Ready for your first payment", cls: paidTotal > 0 ? "kpi-meta--up" : "", icon: ICONS.invoices },
+            { label: "Pending Invoices", val: money(pendingTotal), meta: overdueCount ? `${overdueCount} overdue reminder` : pendingTotal > 0 ? "All on schedule" : "Nothing pending", cls: overdueCount ? "kpi-meta--warn" : "", icon: ICONS.overview },
+            { label: "Active Projects", val: activeCount, meta: `${data.clients.length} total client${data.clients.length === 1 ? "" : "s"}`, cls: "", icon: ICONS.projects },
+            { label: "Awaiting Approval", val: reviewQueue.length, meta: reviewQueue.length ? "Ready for client sign-off" : "All caught up", cls: reviewQueue.length ? "kpi-meta--warn" : "kpi-meta--up", icon: ICONS.deliverables }
           ]
         : [
             { label: "Active Projects", val: activeCount, meta: `With ${data.settings.studioName}`, cls: "", icon: ICONS.projects },
@@ -305,6 +305,39 @@
             { label: "Balance Due", val: money(pendingTotal), meta: overdueCount ? "Includes past due invoice" : "No overdue balance", cls: overdueCount ? "kpi-meta--warn" : "", icon: ICONS.invoices },
             { label: "Total Paid", val: money(paidTotal), meta: "Thank you for partnering!", cls: "kpi-meta--up", icon: ICONS.check }
           ];
+
+    const hasClient = data.clients.length > 0;
+    const hasProject = data.projects.length > 0;
+    const hasInvoice = data.invoices.length > 0;
+    const quickStartHtml =
+      roleMode === "freelancer" && (!hasClient || !hasProject || !hasInvoice)
+        ? `<section class="quickstart-card">
+            <div class="quickstart-head">
+              <div>
+                <h2>Welcome to ${esc(data.settings.studioName)}</h2>
+                <p>Finish these 3 quick steps to share your first real client portal link.</p>
+              </div>
+              <button type="button" class="btn-sm-secondary" data-nav="settings">Customize logo &amp; UPI</button>
+            </div>
+            <div class="quickstart-steps">
+              <div class="qs-step ${hasClient ? "is-done" : ""}">
+                <strong>${hasClient ? "✓ " : "1. "}Add a client</strong>
+                <span>Enter their name, email, and WhatsApp number to create their private portal link.</span>
+                ${hasClient ? "" : `<button type="button" class="btn-sm-primary" data-modal="new-client" style="align-self:flex-start;">+ Add client</button>`}
+              </div>
+              <div class="qs-step ${hasProject ? "is-done" : ""}">
+                <strong>${hasProject ? "✓ " : "2. "}Start a project</strong>
+                <span>Add milestones and a brief so your client always knows what's happening next.</span>
+                ${hasProject ? "" : `<button type="button" class="btn-sm-secondary" data-modal="new-project" style="align-self:flex-start;" ${hasClient ? "" : "disabled"}>+ New project</button>`}
+              </div>
+              <div class="qs-step ${hasInvoice ? "is-done" : ""}">
+                <strong>${hasInvoice ? "✓ " : "3. "}Create an invoice</strong>
+                <span>Send a clean PDF bill with your UPI ID, tax rate, and payment link.</span>
+                ${hasInvoice ? "" : `<button type="button" class="btn-sm-secondary" data-modal="new-invoice" style="align-self:flex-start;" ${hasClient ? "" : "disabled"}>+ Create invoice</button>`}
+              </div>
+            </div>
+          </section>`
+        : "";
 
     const attentionItems = [
       ...reviewQueue.slice(0, 3).map(
@@ -339,6 +372,7 @@
     ].join("");
 
     return `
+      ${quickStartHtml}
       <section class="kpi-grid">
         ${kpis
           .map(
