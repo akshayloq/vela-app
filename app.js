@@ -405,6 +405,24 @@
       .map((part) => part[0].toUpperCase())
       .join("");
 
+    const userSession = {
+      name: displayName,
+      email,
+      provider,
+      initials: initials || "VS",
+      isNew: Boolean(isNew)
+    };
+
+    // Launch full Vela Studio Client Portal when loaded
+    if (window.VelaStudio && typeof window.VelaStudio.open === "function") {
+      window.VelaStudio.open(userSession);
+      showToast(
+        isNew ? `Welcome to Vela Studio, ${displayName}!` : `Signed in to Vela Studio`,
+        "success"
+      );
+      return;
+    }
+
     document.getElementById("successHeading").textContent = isNew
       ? "Account created"
       : "You're signed in";
@@ -672,6 +690,13 @@
     });
   }
 
+  /* Expose tiny shared helpers for Vela Studio */
+  window.VelaUI = {
+    showToast,
+    setTheme,
+    getTheme: () => document.documentElement.getAttribute("data-theme") || "dark"
+  };
+
   /* Boot */
   hydrateBrand();
   setupImageFallback();
@@ -679,4 +704,9 @@
   initHero();
   initButtonGlow();
   initForms();
+
+  // Auto-restore saved studio session on refresh
+  if (window.VelaStudio && typeof window.VelaStudio.restoreSession === "function") {
+    window.VelaStudio.restoreSession();
+  }
 })();

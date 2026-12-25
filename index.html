@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sign in — Vela</title>
-  <meta name="description" content="Sign in or create your Vela account." />
+  <title>Sign in — Vela Studio</title>
+  <meta name="description" content="Vela Studio — calm, premium client portal for freelancers and agencies." />
 
   <!-- Optional web fonts (graceful system fallbacks when offline) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -16,6 +16,7 @@
 
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2309090B'/%3E%3Cpath d='M9 22L16 8l7 14-7-4-7 4z' fill='%23FAFAFA'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="studio.css" />
 
   <script>
     // Prevent theme flash before first paint
@@ -29,7 +30,7 @@
   </script>
 </head>
 <body>
-  <div class="app-shell">
+  <div class="app-shell" id="authShell">
     <!-- Left Hero Showcase -->
     <aside class="hero-pane" aria-label="Brand showcase">
       <div class="hero-frame" id="heroFrame">
@@ -618,11 +619,17 @@
     </main>
   </div>
 
+  <!-- Authenticated Vela Studio Client Portal -->
+  <div id="studioApp" class="studio-shell" hidden></div>
+  <div id="modalRoot"></div>
+
   <!-- Toast container -->
   <div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="true"></div>
 
   <script src="config.js"></script>
   <script src="hero-shader.js"></script>
+  <script src="studio-data.js"></script>
+  <script src="studio.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
