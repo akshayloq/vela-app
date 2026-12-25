@@ -4,7 +4,7 @@
 
 A calm, premium **Client Portal SaaS** for freelancers, designers, video editors, developers, and small agencies. Replace messy WhatsApp chats, lost Drive links, and chased invoices with one branded workspace for milestones, deliverable approvals, file previews, reminders, and printable tax-ready PDF invoices.
 
-> **Status:** Complete v2.0 interactive SaaS MVP is live — including public **Landing & Pricing Page**, **6-screen Client Portal**, **White-Label Branding**, **WhatsApp/Email Reminders**, **File Previews**, **CSV/JSON Export**, and a ready-to-run **Supabase SQL Schema**!
+> **Status:** Live **full-stack multi-user SaaS** powered by **Supabase** (Auth + Postgres 17 + RLS + Storage + Public `?portal=<slug>` Client Links) on **GitHub Pages**! Visitors can either **Explore interactive demo** (zero signup) or **Create a real cloud studio account**!
 
 ## Complete Feature Suite
 ### 1. Public SaaS Landing & Pricing Page
@@ -35,7 +35,7 @@ A calm, premium **Client Portal SaaS** for freelancers, designers, video editors
 - [x] Tax / GST %, UPI / Razorpay / Stripe link printing, CSV & JSON export
 - [x] Ready-to-run cloud schema ([supabase-schema.sql](supabase-schema.sql))
 - [x] Live deployment via GitHub Pages
-- [ ] Connect live Supabase project keys for multi-user cloud auth & sync
+- [x] Connect live Supabase project (`vela-studio`, `ap-south-1` — Auth, Postgres 17, RLS, Storage, public `?portal=<slug>` RPCs)
 - [ ] Activate live Stripe / Razorpay checkout webhooks
 
 ## Run Locally

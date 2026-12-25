@@ -1,12 +1,11 @@
 /**
- * Public Supabase project configuration (safe for frontend GitHub Pages).
- * Paste your Supabase Project URL and public anon key here once created,
- * OR enter them directly inside Vela Studio -> Settings -> Cloud Backend.
+ * Live Supabase project configuration (public publishable key — safe for frontend).
+ * Project: vela-studio (region: ap-south-1)
  *
- * NOTE: NEVER paste your `service_role` secret key in frontend code!
+ * NOTE: NEVER paste a secret / service_role key in frontend code!
  */
 window.VELA_CLOUD_CONFIG = {
-  supabaseUrl: "",
-  supabaseAnonKey: "",
+  supabaseUrl: "https://gkrelkpjymbagdtjtsva.supabase.co",
+  supabaseAnonKey: "sb_publishable_4vS-_SRNUd0f37EyTY3J_Q_icOS4qPo",
   storageBucket: "vela-assets"
 };

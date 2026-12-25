@@ -11,6 +11,7 @@
   const STORE_OVERRIDE = "vela_cloud_keys_v1";
   let client = null;
   let activeStudioId = null;
+  let activeUserId = null;
 
   function getKeys() {
     let local = {};
@@ -94,6 +95,7 @@
   async function signOut() {
     const sb = getClient();
     activeStudioId = null;
+    activeUserId = null;
     if (sb) await sb.auth.signOut();
   }
 
@@ -101,6 +103,7 @@
   async function ensureStudio(user) {
     const sb = getClient();
     if (!sb || !user) return null;
+    activeUserId = user.id;
     const { data: existing } = await sb
       .from("studios")
       .select("*")
@@ -392,9 +395,9 @@
 
   async function uploadAssetFile(file) {
     const sb = getClient();
-    if (!sb || !activeStudioId || !file) return null;
+    if (!sb || !activeUserId || !file) return null;
     const ext = (file.name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "");
-    const path = `${activeStudioId}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    const path = `${activeUserId}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
     const { error } = await sb.storage.from(getKeys().bucket).upload(path, file, { upsert: true });
     if (error) return null;
     const { data } = sb.storage.from(getKeys().bucket).getPublicUrl(path);
