@@ -94,6 +94,21 @@
     }
     const wSeed = clone(window.WORKSHOP_SEED || {});
     obj.workshop = Object.assign(wSeed, obj.workshop || {});
+    const backfill = (list, seedList, fields) => (list || []).map((item) => {
+      const src = (seedList || []).find((s) => s.id === item.id) || {};
+      const out = Object.assign({}, item);
+      fields.forEach((f) => { if (out[f] === undefined && src[f] !== undefined) out[f] = src[f]; });
+      return out;
+    });
+    obj.workshop.talent = backfill(obj.workshop.talent, wSeed.talent, ["niche", "introVideoUrl", "responseTime"]);
+    obj.workshop.jobs = backfill(obj.workshop.jobs, wSeed.jobs, ["maxBids", "clientHireRate", "verifiedPayment"]);
+    obj.workshop.proposals = backfill(obj.workshop.proposals, wSeed.proposals, ["introVideoUrl", "milestonesPlan"]);
+    obj.workshop.contracts = backfill(obj.workshop.contracts, wSeed.contracts, ["escrowProtected"]);
+    if (obj.workshop.profile) {
+      ["niche", "introVideoUrl", "responseTime"].forEach((f) => {
+        if (obj.workshop.profile[f] === undefined && wSeed.profile[f] !== undefined) obj.workshop.profile[f] = wSeed.profile[f];
+      });
+    }
     if (session && obj.workshop.profile && (!obj.workshop.profile.fullName || obj.workshop.profile.fullName === "Akshay Kumar") && session.email !== "akshay80775@gmail.com") {
       obj.workshop.profile.fullName = session.name || obj.workshop.profile.fullName;
       obj.workshop.profile.email = session.email || obj.workshop.profile.email;
