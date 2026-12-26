@@ -1,0 +1,1337 @@
+/**
+ * Vela Workshop (Akshay Kumar's Workshop) — Marketplace, Messaging, Reviews,
+ * Trust & Safety, Support, Notifications, & Exclusive Admin Dashboard Module.
+ */
+(function () {
+  "use strict";
+
+  const UI = {
+    jobCategory: "All",
+    jobType: "All",
+    jobLevel: "All",
+    savedOnly: false,
+    talentSubTab: "services", // "services" | "freelancers"
+    profileSubTab: "profile", // "profile" | "portfolio" | "reviews" | "safety"
+    activeThreadId: null,
+    adminSubTab: "overview",
+    adminData: null,
+    notifOpen: false,
+    selectedServiceTiers: {},
+    selectedServiceAddons: {}
+  };
+
+  function inr(amtInr, ctx) {
+    const usdEquiv = (Number(amtInr) || 0) / 84;
+    return ctx.money(usdEquiv);
+  }
+
+  function renderStars(rating) {
+    const r = Math.max(1, Math.min(5, Math.round(Number(rating) || 5)));
+    return `<span class="stars" aria-label="${r} out of 5 stars">${"★".repeat(r)}${"☆".repeat(5 - r)}</span>`;
+  }
+
+  /* ======================================================================
+     1. JOB MARKETPLACE ("Find Work")
+     ====================================================================== */
+  function renderJobs(ctx) {
+    const { data, esc, searchQuery, roleMode } = ctx;
+    const w = data.workshop;
+    const q = searchQuery.trim().toLowerCase();
+    const categories = ["All", "Web Design", "Branding", "Video & Motion", "Development"];
+    const levels = ["All", "Beginner", "Intermediate", "Expert"];
+
+    const list = (w.jobs || []).filter((j) => {
+      if (UI.jobCategory !== "All" && j.category !== UI.jobCategory) return false;
+      if (UI.jobType !== "All" && j.pricingType !== UI.jobType) return false;
+      if (UI.jobLevel !== "All" && j.experienceLevel !== UI.jobLevel) return false;
+      if (UI.savedOnly && !j.saved) return false;
+      if (!q) return true;
+      return (
+        j.title.toLowerCase().includes(q) ||
+        j.companyName.toLowerCase().includes(q) ||
+        j.description.toLowerCase().includes(q) ||
+        (j.skillsRequired || []).some((s) => s.toLowerCase().includes(q))
+      );
+    });
+
+    return `
+      <div class="filter-bar">
+        <div class="filter-pills">
+          ${categories.map((c) => `<button class="filter-pill ${UI.jobCategory === c ? "is-active" : ""}" data-ws-job-cat="${c}">${c}</button>`).join("")}
+          <select class="currency-select" id="jobTypeFilter" aria-label="Job pricing type">
+            <option value="All" ${UI.jobType === "All" ? "selected" : ""}>Fixed &amp; Hourly</option>
+            <option value="fixed" ${UI.jobType === "fixed" ? "selected" : ""}>Fixed Price</option>
+            <option value="hourly" ${UI.jobType === "hourly" ? "selected" : ""}>Hourly</option>
+          </select>
+          <select class="currency-select" id="jobLevelFilter" aria-label="Experience level">
+            ${levels.map((l) => `<option value="${l}" ${UI.jobLevel === l ? "selected" : ""}>${l === "All" ? "All Levels" : l}</option>`).join("")}
+          </select>
+          <button class="filter-pill ${UI.savedOnly ? "is-active" : ""}" data-ws-saved-only>Saved (${(w.jobs || []).filter((j) => j.saved).length})</button>
+        </div>
+        <button class="btn-sm-primary" data-ws-modal="post-job">+ Post a job</button>
+      </div>
+
+      ${
+        list.length
+          ? `<div class="card-grid">
+              ${list
+                .map((j) => {
+                  const applied = (w.proposals || []).some((p) => p.jobId === j.id && p.freelancerId === (w.profile && w.profile.id));
+                  return `
+                  <article class="project-card" style="cursor:default;">
+                    <div class="card-head-row">
+                      <div>
+                        <div class="card-eyebrow">${esc(j.companyName)} · ${esc(j.category)} · ${esc(j.experienceLevel)}</div>
+                        <h3 class="card-title">${esc(j.title)}</h3>
+                      </div>
+                      <button type="button" class="bookmark-btn ${j.saved ? "is-saved" : ""}" data-ws-save-job="${esc(j.id)}" title="${j.saved ? "Remove bookmark" : "Save job"}" aria-label="Bookmark job">
+                        ${j.saved ? "★" : "☆"}
+                      </button>
+                    </div>
+                    <p class="card-desc">${esc(j.description)}</p>
+                    <div class="tag-row">
+                      ${(j.skillsRequired || []).map((s) => `<span class="skill-tag">${esc(s)}</span>`).join("")}
+                    </div>
+                    <div class="card-meta-row">
+                      <span>${j.pricingType === "hourly" ? `${inr(j.budgetInr, ctx)}/hr` : `Fixed ${inr(j.budgetInr, ctx)}`} · ${esc(j.createdAt || "New")}</span>
+                      ${
+                        roleMode === "client"
+                          ? `<button class="btn-sm-secondary" data-nav="proposals">View bids</button>`
+                          : applied
+                          ? `<span class="status-pill status--approved">Applied</span>`
+                          : `<button class="btn-sm-primary" data-ws-apply-job="${esc(j.id)}">Apply now</button>`
+                      }
+                    </div>
+                  </article>`;
+                })
+                .join("")}
+            </div>`
+          : `<div class="empty-state">
+               <p style="margin:0 0 12px;">No jobs match your filters right now.</p>
+               <button class="btn-sm-secondary" data-ws-reset-job-filters>Clear filters</button>
+             </div>`
+      }
+    `;
+  }
+
+  /* ======================================================================
+     2. PROPOSAL SYSTEM (Apply, Bids, Negotiate Terms, Accept / Reject)
+     ====================================================================== */
+  function renderProposals(ctx) {
+    const { data, esc, roleMode } = ctx;
+    const w = data.workshop;
+    const props = w.proposals || [];
+
+    return `
+      <div class="filter-bar">
+        <div style="font-size:.86rem;color:var(--text-secondary);">
+          ${props.length} active proposal${props.length === 1 ? "" : "s"} · Track bids, negotiate terms &amp; hire
+        </div>
+        <button class="btn-sm-secondary" data-nav="jobs">Browse open jobs</button>
+      </div>
+
+      ${
+        props.length
+          ? `<div class="panel" style="padding:8px 16px;">
+              <div class="table-wrap">
+                <table class="studio-table">
+                  <thead>
+                    <tr>
+                      <th>Job &amp; Applicant</th>
+                      <th>Bid &amp; Timeline</th>
+                      <th>Cover Letter &amp; Terms</th>
+                      <th>Status</th>
+                      <th style="text-align:right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${props
+                      .map((p) => {
+                        const job = (w.jobs || []).find((j) => j.id === p.jobId) || { title: "Client Project", companyName: "Client" };
+                        const pill =
+                          p.status === "Accepted"
+                            ? "status--approved"
+                            : p.status === "Rejected"
+                            ? "status--changes"
+                            : p.status === "Shortlisted"
+                            ? "status--active"
+                            : "status--pending";
+                        return `
+                        <tr>
+                          <td>
+                            <div style="font-weight:600">${esc(job.title)}</div>
+                            <div style="font-size:.74rem;color:var(--text-muted)">${esc(p.freelancerName)} · ${esc(job.companyName)}</div>
+                          </td>
+                          <td>
+                            <strong>${inr(p.bidInr, ctx)}</strong>
+                            <div style="font-size:.73rem;color:var(--text-muted)">${p.deliveryDays} days</div>
+                          </td>
+                          <td style="max-width:300px;">
+                            <div style="font-size:.8rem;color:var(--text-secondary)">${esc(p.coverLetter)}</div>
+                            ${p.termsNotes ? `<div style="font-size:.72rem;color:var(--accent-amber);margin-top:4px;">Terms: ${esc(p.termsNotes)}</div>` : ""}
+                          </td>
+                          <td><span class="status-pill ${pill}">${esc(p.status)}</span></td>
+                          <td>
+                            <div class="row-actions">
+                              <button class="btn-sm-secondary" data-ws-negotiate="${esc(p.id)}">Negotiate</button>
+                              ${
+                                p.status !== "Accepted" && p.status !== "Rejected"
+                                  ? `<button class="btn-sm-success" data-ws-prop-status="${esc(p.id)}:Accepted">Accept</button>
+                                     <button class="btn-sm-danger" data-ws-prop-status="${esc(p.id)}:Rejected">Reject</button>`
+                                  : ""
+                              }
+                            </div>
+                          </td>
+                        </tr>`;
+                      })
+                      .join("")}
+                  </tbody>
+                </table>
+              </div>
+            </div>`
+          : `<div class="empty-state">
+               <p style="margin:0 0 12px;">No proposals submitted yet.</p>
+               <button class="btn-sm-primary" data-nav="jobs">Find a job to apply</button>
+             </div>`
+      }
+    `;
+  }
+
+  /* ======================================================================
+     3. TALENT & SERVICE MARKETPLACE (Packages, Add-ons, Hire, Portfolios)
+     ====================================================================== */
+  function renderTalentAndServices(ctx) {
+    const { data, esc, searchQuery } = ctx;
+    const w = data.workshop;
+    const q = searchQuery.trim().toLowerCase();
+
+    const services = (w.services || []).filter((s) => {
+      if (!q) return true;
+      return s.title.toLowerCase().includes(q) || s.category.toLowerCase().includes(q) || s.freelancerName.toLowerCase().includes(q);
+    });
+
+    const talent = (w.talent || []).filter((t) => {
+      if ((w.blockedLabels || []).includes(t.fullName)) return false;
+      if (!q) return true;
+      return (
+        t.fullName.toLowerCase().includes(q) ||
+        t.headline.toLowerCase().includes(q) ||
+        (t.skills || []).some((sk) => sk.toLowerCase().includes(q))
+      );
+    });
+
+    return `
+      <div class="filter-bar">
+        <div class="subtabs" style="margin-bottom:0;">
+          <button class="subtab ${UI.talentSubTab === "services" ? "is-active" : ""}" data-ws-talent-tab="services">Service Packages (${services.length})</button>
+          <button class="subtab ${UI.talentSubTab === "freelancers" ? "is-active" : ""}" data-ws-talent-tab="freelancers">Hire Freelancers (${talent.length})</button>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn-sm-secondary" data-ws-modal="post-job">Post a job</button>
+          <button class="btn-sm-primary" data-ws-modal="new-service">+ List a service</button>
+        </div>
+      </div>
+
+      ${
+        UI.talentSubTab === "services"
+          ? services.length
+            ? `<div class="card-grid" style="grid-template-columns:repeat(auto-fill,minmax(350px,1fr));">
+                ${services
+                  .map((s) => {
+                    const tierKey = UI.selectedServiceTiers[s.id] || "standard";
+                    const pkgs = s.packages || {};
+                    const activePkg = pkgs[tierKey] || pkgs.basic || { priceInr: 15000, days: 5, deliverables: "" };
+                    const chosenAddons = UI.selectedServiceAddons[s.id] || [];
+                    const addonSum = (s.addons || []).filter((a) => chosenAddons.includes(a.id)).reduce((sum, a) => sum + a.priceInr, 0);
+                    const totalInr = (Number(activePkg.priceInr) || 0) + addonSum;
+
+                    return `
+                    <article class="project-card" style="cursor:default;">
+                      <div class="card-head-row">
+                        <div>
+                          <div class="card-eyebrow">${esc(s.freelancerName)} · ${esc(s.category)}</div>
+                          <h3 class="card-title">${esc(s.title)}</h3>
+                        </div>
+                        ${ctx.safeUrl(s.sampleUrl) ? `<a class="btn-sm-secondary" href="${esc(ctx.safeUrl(s.sampleUrl))}" target="_blank" rel="noopener">Sample</a>` : ""}
+                      </div>
+                      <p class="card-desc">${esc(s.summary)}</p>
+
+                      <div class="tier-grid">
+                        ${["basic", "standard", "premium"]
+                          .filter((k) => pkgs[k])
+                          .map(
+                            (k) => `
+                          <button type="button" class="tier-box ${tierKey === k ? "is-selected" : ""}" data-ws-tier="${esc(s.id)}:${k}">
+                            <span>${esc(pkgs[k].label || k)}</span>
+                            <strong>${inr(pkgs[k].priceInr, ctx)}</strong>
+                            <small>${pkgs[k].days} days</small>
+                          </button>`
+                          )
+                          .join("")}
+                      </div>
+
+                      <div style="font-size:.79rem;color:var(--text-secondary);padding:10px;border-radius:10px;background:var(--surface);border:1px solid var(--border);">
+                        <strong>Includes:</strong> ${esc(activePkg.deliverables)}
+                      </div>
+
+                      ${
+                        (s.addons || []).length
+                          ? `<div style="display:flex;flex-direction:column;gap:5px;">
+                               <span style="font-size:.72rem;color:var(--text-muted);font-weight:600;">Optional Add-ons</span>
+                               ${s.addons
+                                 .map(
+                                   (a) => `
+                                 <label style="display:flex;align-items:center;justify-content:space-between;font-size:.78rem;cursor:pointer;">
+                                   <span><input type="checkbox" ${chosenAddons.includes(a.id) ? "checked" : ""} data-ws-addon="${esc(s.id)}:${esc(a.id)}" /> ${esc(a.name)}</span>
+                                   <strong>+${inr(a.priceInr, ctx)}</strong>
+                                 </label>`
+                                 )
+                                 .join("")}
+                             </div>`
+                          : ""
+                      }
+
+                      <div class="card-meta-row">
+                        <div><span>Total (${activePkg.days}d)</span><br/><strong style="font-size:1rem;">${inr(totalInr, ctx)}</strong></div>
+                        <button type="button" class="btn-sm-primary" data-ws-order-service="${esc(s.id)}:${tierKey}:${totalInr}">Book package</button>
+                      </div>
+                    </article>`;
+                  })
+                  .join("")}
+              </div>`
+            : `<div class="empty-state">No service packages match your search.</div>`
+          : talent.length
+          ? `<div class="card-grid">
+              ${talent
+                .map(
+                  (t) => `
+                <article class="client-card">
+                  <div style="display:flex;align-items:center;gap:12px;">
+                    <span class="avatar">${ctx.initials(t.fullName)}</span>
+                    <div style="min-width:0;flex:1;">
+                      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                        <strong style="font-size:.96rem">${esc(t.fullName)}</strong>
+                        ${t.verifiedBadge ? `<span class="verified-chip">✓ Verified</span>` : ""}
+                      </div>
+                      <div style="font-size:.78rem;color:var(--text-secondary)">${esc(t.headline)}</div>
+                    </div>
+                  </div>
+                  <p class="card-desc">${esc(t.bio || "Experienced specialist available for client projects.")}</p>
+                  <div class="tag-row">${(t.skills || []).map((sk) => `<span class="skill-tag">${esc(sk)}</span>`).join("")}</div>
+                  <div class="client-stats">
+                    <div><span>Hourly Rate</span><strong>${inr(t.hourlyRateInr, ctx)}/hr</strong></div>
+                    <div><span>Rating · Projects</span><strong>${t.rating} ★ (${t.completedProjects})</strong></div>
+                  </div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button class="btn-sm-primary" style="flex:1;justify-content:center;" data-ws-hire="${esc(t.id)}">Hire / Message</button>
+                    <button class="btn-sm-secondary" data-ws-shortlist="${esc(t.id)}">${t.shortlisted ? "★ Shortlisted" : "☆ Shortlist"}</button>
+                    <button class="btn-sm-secondary" data-ws-view-talent="${esc(t.id)}">Portfolio</button>
+                  </div>
+                </article>`
+                )
+                .join("")}
+            </div>`
+          : `<div class="empty-state">No freelancers match your search.</div>`
+      }
+    `;
+  }
+
+  /* ======================================================================
+     4. REAL-TIME 1-TO-1 MESSAGING SYSTEM (Files, Unread, Report/Block)
+     ====================================================================== */
+  function renderMessages(ctx) {
+    const { data, esc } = ctx;
+    const w = data.workshop;
+    const threads = (w.directThreads || []).filter((t) => !(w.blockedLabels || []).includes(t.partnerName));
+    if (!UI.activeThreadId && threads[0]) UI.activeThreadId = threads[0].id;
+    const active = threads.find((t) => t.id === UI.activeThreadId) || threads[0] || null;
+
+    if (active && active.unread > 0) {
+      active.unread = 0;
+      ctx.saveData();
+    }
+
+    return `
+      <div class="msg-layout">
+        <aside class="msg-threads">
+          <div style="font-size:.74rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted);padding:4px 8px 6px;">Conversations (${threads.length})</div>
+          ${
+            threads.length
+              ? threads
+                  .map(
+                    (t) => `
+                  <button class="msg-thread-btn ${active && active.id === t.id ? "is-active" : ""}" data-ws-thread="${esc(t.id)}">
+                    <span class="avatar" style="width:34px;height:34px;font-size:.74rem;">${ctx.initials(t.partnerName)}</span>
+                    <div style="min-width:0;flex:1;">
+                      <div style="font-weight:600;font-size:.84rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(t.partnerName)}</div>
+                      <div style="font-size:.71rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(t.contextLabel)}</div>
+                    </div>
+                    ${t.unread ? `<span class="nav-badge">${t.unread}</span>` : ""}
+                  </button>`
+                  )
+                  .join("")
+              : `<div style="padding:16px;font-size:.8rem;color:var(--text-muted);">Start a chat from Clients or Hire Freelancers.</div>`
+          }
+        </aside>
+
+        <section class="msg-window">
+          ${
+            active
+              ? `<div class="msg-win-head">
+                   <div>
+                     <strong style="font-size:.95rem">${esc(active.partnerName)}</strong>
+                     <div style="font-size:.74rem;color:var(--text-muted)">${esc(active.partnerCompany)} · ${esc(active.contextLabel)}</div>
+                   </div>
+                   <div style="display:flex;gap:8px;">
+                     <button type="button" class="btn-sm-secondary" data-ws-report="${esc(active.partnerName)}">Report user</button>
+                     <button type="button" class="btn-sm-danger" data-ws-block="${esc(active.partnerName)}">Block</button>
+                   </div>
+                 </div>
+                 <div class="msg-win-body">
+                   ${active.messages
+                     .map(
+                       (m) => `
+                     <div class="chat-bubble chat-bubble--${m.from === "me" ? "freelancer" : "client"}">
+                       <div class="chat-meta"><span>${esc(m.sender)}</span><span>${esc(m.time)}</span></div>
+                       <div>${esc(m.body)}</div>
+                       ${m.attachmentName ? `<div style="margin-top:6px;font-size:.73rem;opacity:.88;">📎 ${m.attachmentUrl && ctx.safeUrl(m.attachmentUrl) ? `<a href="${esc(ctx.safeUrl(m.attachmentUrl))}" target="_blank" rel="noopener" style="text-decoration:underline">${esc(m.attachmentName)}</a>` : esc(m.attachmentName)}</div>` : ""}
+                     </div>`
+                     )
+                     .join("")}
+                 </div>
+                 <form class="msg-win-foot" id="dmComposeForm" data-thread-id="${esc(active.id)}">
+                   <label class="btn-sm-secondary" style="cursor:pointer;" title="Attach file">
+                     📎 File <input type="file" id="dmAttachInput" hidden />
+                   </label>
+                   <span id="dmAttachLabel" style="font-size:.72rem;color:var(--text-muted);"></span>
+                   <input class="modal-input" name="body" placeholder="Write a message…" style="flex:1;min-width:160px;" required />
+                   <button type="submit" class="btn-sm-primary">Send</button>
+                 </form>`
+              : `<div class="empty-state" style="margin:auto;border:0;">Select or start a conversation to message in real time.</div>`
+          }
+        </section>
+      </div>
+    `;
+  }
+
+  /* ======================================================================
+     5. PROFILE, PORTFOLIO, REVIEWS & TRUST/SAFETY
+     ====================================================================== */
+  function renderProfileHub(ctx) {
+    const { data, esc } = ctx;
+    const w = data.workshop;
+    const p = w.profile || window.WORKSHOP_SEED.profile;
+    const reviews = w.reviews || [];
+    const avg = reviews.length ? (reviews.reduce((s, r) => s + r.rating, 0) / reviews.length).toFixed(1) : "5.0";
+
+    return `
+      <div class="subtabs">
+        <button class="subtab ${UI.profileSubTab === "profile" ? "is-active" : ""}" data-ws-prof-tab="profile">My Profile &amp; Skills</button>
+        <button class="subtab ${UI.profileSubTab === "portfolio" ? "is-active" : ""}" data-ws-prof-tab="portfolio">Portfolio Gallery (${(w.portfolio || []).length})</button>
+        <button class="subtab ${UI.profileSubTab === "reviews" ? "is-active" : ""}" data-ws-prof-tab="reviews">Reviews &amp; Ratings (${reviews.length})</button>
+        <button class="subtab ${UI.profileSubTab === "safety" ? "is-active" : ""}" data-ws-prof-tab="safety">Trust, Disputes &amp; Safety</button>
+      </div>
+
+      ${
+        UI.profileSubTab === "profile"
+          ? `<div class="settings-grid">
+               <div class="panel">
+                 <div class="panel-head"><div><h2 class="panel-title">Freelancer &amp; Company Profile</h2><p class="panel-sub">${p.verifiedBadge ? "✓ Verified Account" : "Standard Account"} · ${avg} ★ rating</p></div></div>
+                 <form class="modal-form" id="wsProfileForm">
+                   <div class="modal-grid-2">
+                     <div class="field"><label class="field-label">Full name</label><input class="modal-input" name="fullName" value="${esc(p.fullName)}" required /></div>
+                     <div class="field"><label class="field-label">Primary role</label>
+                       <select class="modal-select" name="role">
+                         <option value="freelancer" ${p.role === "freelancer" ? "selected" : ""}>Freelancer</option>
+                         <option value="client" ${p.role === "client" ? "selected" : ""}>Client / Hirer</option>
+                       </select>
+                     </div>
+                   </div>
+                   <div class="field"><label class="field-label">Headline</label><input class="modal-input" name="headline" value="${esc(p.headline)}" /></div>
+                   <div class="field"><label class="field-label">Bio</label><textarea class="modal-textarea" name="bio">${esc(p.bio)}</textarea></div>
+                   <div class="modal-grid-2">
+                     <div class="field"><label class="field-label">Skills (comma separated)</label><input class="modal-input" name="skills" value="${esc((p.skills || []).join(", "))}" /></div>
+                     <div class="field"><label class="field-label">Hourly rate (INR)</label><input class="modal-input" name="hourlyRateInr" type="number" min="100" value="${Number(p.hourlyRateInr) || 1500}" /></div>
+                   </div>
+                   <div class="modal-grid-2">
+                     <div class="field"><label class="field-label">Experience (years)</label><input class="modal-input" name="experienceYears" type="number" min="0" max="60" value="${Number(p.experienceYears) || 1}" /></div>
+                     <div class="field"><label class="field-label">Company name</label><input class="modal-input" name="companyName" value="${esc(p.companyName)}" /></div>
+                   </div>
+                   <label class="checkbox">
+                     <input type="checkbox" name="privacyPublicProfile" ${p.privacyPublicProfile !== false ? "checked" : ""} />
+                     <span class="checkbox-box"><svg width="11" height="11" viewBox="0 0 12 12" fill="none"><path d="M2.2 6.2L4.8 8.8L9.8 3.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
+                     <span class="checkbox-label">Show my profile publicly in the Hire Freelancers directory</span>
+                   </label>
+                   <button type="submit" class="btn-sm-primary" style="align-self:flex-start;">Save profile</button>
+                 </form>
+               </div>
+               <div class="panel">
+                 <div class="panel-head"><div><h2 class="panel-title">Profile Photo &amp; Reputation</h2><p class="panel-sub">Verified work history summary</p></div></div>
+                 <div style="display:flex;align-items:center;gap:14px;margin-bottom:18px;">
+                   <span class="avatar" style="width:60px;height:60px;font-size:1.1rem;">${p.avatarUrl ? `<img src="${esc(p.avatarUrl)}" style="width:100%;height:100%;object-fit:cover;border-radius:12px;" />` : ctx.initials(p.fullName)}</span>
+                   <div>
+                     <label class="btn-sm-secondary" style="cursor:pointer;">Upload Photo <input type="file" id="wsAvatarInput" accept="image/*" hidden /></label>
+                     <div style="font-size:.72rem;color:var(--text-muted);margin-top:6px;">PNG/JPG up to 1MB</div>
+                   </div>
+                 </div>
+                 <div class="client-stats" style="margin-bottom:14px;">
+                   <div><span>Average Rating</span><strong>${avg} ★</strong></div>
+                   <div><span>Completed Projects</span><strong>${data.projects.filter((pr) => pr.status === "Completed").length}</strong></div>
+                 </div>
+                 <div class="tag-row">${(p.skills || []).map((sk) => `<span class="skill-tag">${esc(sk)}</span>`).join("")}</div>
+               </div>
+             </div>`
+          : UI.profileSubTab === "portfolio"
+          ? `<div class="filter-bar">
+               <div style="font-size:.86rem;color:var(--text-secondary)">Showcase verified samples for clients</div>
+               <button class="btn-sm-primary" data-ws-modal="new-portfolio">+ Add portfolio item</button>
+             </div>
+             <div class="portfolio-grid">
+               ${(w.portfolio || [])
+                 .map(
+                   (pf) => `
+                 <article class="portfolio-tile">
+                   <div class="portfolio-thumb">${pf.imageUrl ? `<img src="${esc(pf.imageUrl)}" alt="" />` : `<span style="font-size:.78rem;color:var(--text-muted)">Portfolio Sample</span>`}</div>
+                   <div style="padding:14px;">
+                     <div class="card-eyebrow">${esc(pf.category)}</div>
+                     <strong style="font-size:.92rem;display:block;margin-bottom:4px;">${esc(pf.title)}</strong>
+                     <p style="margin:0 0 10px;font-size:.77rem;color:var(--text-secondary);">${esc(pf.summary)}</p>
+                     ${ctx.safeUrl(pf.projectUrl) ? `<a class="btn-sm-secondary" href="${esc(ctx.safeUrl(pf.projectUrl))}" target="_blank" rel="noopener">Open link</a>` : ""}
+                   </div>
+                 </article>`
+                 )
+                 .join("")}
+             </div>`
+          : UI.profileSubTab === "reviews"
+          ? `<div class="filter-bar">
+               <div style="font-size:.86rem;color:var(--text-secondary)">Two-way verified reviews (${avg} ★ average)</div>
+               <button class="btn-sm-primary" data-ws-modal="new-review">+ Leave a review</button>
+             </div>
+             <div class="card-grid">
+               ${reviews
+                 .map(
+                   (r) => `
+                 <article class="project-card" style="cursor:default;">
+                   <div class="card-head-row">
+                     <div>
+                       <div class="card-eyebrow">${r.reviewerRole === "client" ? "Client → Freelancer" : "Freelancer → Client"}</div>
+                       <h3 class="card-title">${esc(r.projectTitle)}</h3>
+                     </div>
+                     ${renderStars(r.rating)}
+                   </div>
+                   <p class="card-desc" style="-webkit-line-clamp:4;">"${esc(r.comment)}"</p>
+                   <div class="card-meta-row">
+                     <span>By ${esc(r.reviewerName)} for ${esc(r.revieweeName)}</span>
+                     ${r.verified ? `<span class="verified-chip">✓ Verified</span>` : ""}
+                   </div>
+                 </article>`
+                 )
+                 .join("")}
+             </div>`
+          : `<div class="settings-grid">
+               <div class="panel">
+                 <div class="panel-head"><div><h2 class="panel-title">Report User, Fraud or Dispute</h2><p class="panel-sub">Safety team reviews every report</p></div></div>
+                 <form class="modal-form" id="wsSafetyForm">
+                   <div class="field"><label class="field-label">Report type</label>
+                     <select class="modal-select" name="kind">
+                       <option value="report_user">Report abusive/spam user</option>
+                       <option value="fraud">Report suspected fraud / scam</option>
+                       <option value="dispute">Open project/payment dispute</option>
+                     </select>
+                   </div>
+                   <div class="field"><label class="field-label">User email, name, or project</label><input class="modal-input" name="targetLabel" placeholder="e.g. client@example.com" required /></div>
+                   <div class="field"><label class="field-label">Details</label><textarea class="modal-textarea" name="reason" placeholder="Describe what happened clearly…" required></textarea></div>
+                   <button type="submit" class="btn-sm-danger" style="align-self:flex-start;">Submit safety report</button>
+                 </form>
+               </div>
+               <div class="panel">
+                 <div class="panel-head"><div><h2 class="panel-title">Verification, Blocked Users &amp; Cases</h2><p class="panel-sub">Account trust status</p></div></div>
+                 <div class="info-strip" style="margin-bottom:14px;">
+                   <strong>Email Verified:</strong> ${ctx.isCloud ? "Verified via Supabase Auth ✓" : "Demo session"}<br/>
+                   <strong>Blocked Users:</strong> ${(w.blockedLabels || []).length ? esc(w.blockedLabels.join(", ")) : "None"}
+                 </div>
+                 ${
+                   (w.reports || []).length
+                     ? w.reports
+                         .map(
+                           (rep) => `
+                       <div class="action-item" style="margin-bottom:8px;">
+                         <div class="action-item-info">
+                           <strong>${esc(rep.targetLabel)} (${esc(rep.kind)})</strong>
+                           <span>${esc(rep.reason)}</span>
+                         </div>
+                         <span class="status-pill status--pending">${esc(rep.status)}</span>
+                       </div>`
+                         )
+                         .join("")
+                     : `<div class="empty-state" style="padding:22px;">No open disputes or safety reports.</div>`
+                 }
+               </div>
+             </div>`
+      }
+    `;
+  }
+
+  /* ======================================================================
+     6. SUPPORT & HELP CENTRE
+     ====================================================================== */
+  function renderSupport(ctx) {
+    const { data, esc } = ctx;
+    const w = data.workshop;
+    const faqs = [
+      ["How do clients open their portal?", "Go to Clients, click Copy Link on any client card, and share the URL. Your client views milestones, files, and invoices without creating a password."],
+      ["How do I accept UPI and Cards?", "Open Settings -> Payments & Tax to set your UPI ID and Razorpay payment link, or upgrade plans using our live Razorpay Card + UPI Checkout."],
+      ["Can I issue a refund or cancel a transaction?", "Yes — open Invoices -> Payment History & Transactions, and click Refund or Cancel next to any completed/pending payment."],
+      ["How is my data protected?", "Every studio uses Supabase Row Level Security (RLS), verified real email login, and plan-spoof database triggers."]
+    ];
+
+    return `
+      <div class="settings-grid">
+        <div class="panel">
+          <div class="panel-head"><div><h2 class="panel-title">Contact Support &amp; Bug Reports</h2><p class="panel-sub">Report a technical issue or ask billing questions</p></div></div>
+          <form class="modal-form" id="wsSupportForm">
+            <div class="field"><label class="field-label">Topic</label>
+              <select class="modal-select" name="category">
+                <option value="help">General help question</option>
+                <option value="bug">Report a technical issue</option>
+                <option value="billing">Billing &amp; Razorpay support</option>
+              </select>
+            </div>
+            <div class="field"><label class="field-label">Subject</label><input class="modal-input" name="subject" placeholder="Briefly describe your issue" required /></div>
+            <div class="field"><label class="field-label">Message</label><textarea class="modal-textarea" name="message" placeholder="Steps to reproduce or details…" required></textarea></div>
+            <button type="submit" class="btn-sm-primary" style="align-self:flex-start;">Submit ticket</button>
+          </form>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><div><h2 class="panel-title">Help Centre &amp; FAQs</h2><p class="panel-sub">Quick answers &amp; your support tickets</p></div></div>
+          ${faqs.map(([q, a]) => `<details class="lp-faq-item"><summary>${esc(q)}<span>+</span></summary><p>${esc(a)}</p></details>`).join("")}
+          <div class="section-label">Your Tickets</div>
+          ${
+            (w.supportTickets || []).length
+              ? w.supportTickets
+                  .map(
+                    (t) => `
+                  <div class="action-item" style="margin-bottom:8px;">
+                    <div class="action-item-info"><strong>${esc(t.subject)}</strong><span>${esc(t.category)} · ${esc(t.createdAt)}</span></div>
+                    <span class="status-pill status--active">${esc(t.status)}</span>
+                  </div>`
+                  )
+                  .join("")
+              : `<div class="empty-state" style="padding:18px;">No support tickets submitted yet.</div>`
+          }
+        </div>
+      </div>
+    `;
+  }
+
+  /* ======================================================================
+     7. EXCLUSIVE FOUNDER ADMIN DASHBOARD
+     ====================================================================== */
+  function renderAdmin(ctx) {
+    const { data, esc } = ctx;
+    if (ctx.isCloud && !UI.adminData && window.VelaCloud) {
+      window.VelaCloud.loadAdminSnapshot().then((snap) => {
+        if (snap) {
+          UI.adminData = snap;
+          ctx.renderShell();
+        }
+      });
+    }
+
+    const ad = UI.adminData || {
+      profiles: data.workshop.talent || [],
+      studios: [{ id: "local", studio_name: data.settings.studioName, plan: data.settings.plan, currency: data.currency }],
+      projects: data.projects,
+      jobs: data.workshop.jobs || [],
+      transactions: data.workshop.transactions || [],
+      reports: data.workshop.reports || [],
+      subscriptions: data.workshop.billingHistory || [],
+      tickets: data.workshop.supportTickets || []
+    };
+
+    const gmvInr = ad.transactions.filter((t) => t.status === "Completed").reduce((s, t) => s + (Number(t.amount_inr || t.amountInr) || 0), 0);
+
+    return `
+      <section class="kpi-grid">
+        <div class="kpi-card"><div class="kpi-top"><span>Total Users</span></div><div class="kpi-value">${ad.profiles.length}</div><div class="kpi-meta">${ad.studios.length} studios</div></div>
+        <div class="kpi-card"><div class="kpi-top"><span>Jobs &amp; Projects</span></div><div class="kpi-value">${ad.jobs.length + ad.projects.length}</div><div class="kpi-meta">${ad.jobs.length} jobs · ${ad.projects.length} projects</div></div>
+        <div class="kpi-card"><div class="kpi-top"><span>Platform Volume</span></div><div class="kpi-value">${inr(gmvInr, ctx)}</div><div class="kpi-meta kpi-meta--up">${ad.transactions.length} transactions</div></div>
+        <div class="kpi-card"><div class="kpi-top"><span>Open Reports &amp; Tickets</span></div><div class="kpi-value">${ad.reports.length + ad.tickets.length}</div><div class="kpi-meta">${ad.subscriptions.length} subscriptions</div></div>
+      </section>
+
+      <div class="subtabs">
+        ${[
+          ["overview", "Users & Verification"],
+          ["content", "Jobs & Projects"],
+          ["reports", "Reports & Support"],
+          ["billing", "Transactions & Plans"]
+        ]
+          .map(([id, label]) => `<button class="subtab ${UI.adminSubTab === id ? "is-active" : ""}" data-ws-admin-tab="${id}">${label}</button>`)
+          .join("")}
+        ${ctx.isCloud ? `<button class="btn-sm-secondary" style="margin-left:auto;" data-ws-admin-refresh>Refresh live stats</button>` : ""}
+      </div>
+
+      ${
+        UI.adminSubTab === "overview"
+          ? `<div class="panel"><div class="table-wrap"><table class="studio-table">
+               <thead><tr><th>User</th><th>Role</th><th>Status</th><th style="text-align:right">Admin Action</th></tr></thead>
+               <tbody>${ad.profiles
+                 .map(
+                   (u) => `
+                 <tr>
+                   <td><strong>${esc(u.full_name || u.fullName)}</strong><div style="font-size:.73rem;color:var(--text-muted)">${esc(u.email || u.headline || "")}</div></td>
+                   <td>${esc(u.role || "freelancer")}</td>
+                   <td><span class="status-pill ${u.is_blocked ? "status--overdue" : u.verified_badge || u.verifiedBadge ? "status--approved" : "status--pending"}">${u.is_blocked ? "Blocked" : u.verified_badge || u.verifiedBadge ? "Verified" : "Standard"}</span></td>
+                   <td><div class="row-actions">
+                     <button class="btn-sm-success" data-ws-admin-verify="${esc(u.id)}:${!(u.verified_badge || u.verifiedBadge)}">${u.verified_badge || u.verifiedBadge ? "Unverify" : "Verify"}</button>
+                     <button class="btn-sm-danger" data-ws-admin-block="${esc(u.id)}:${!u.is_blocked}">${u.is_blocked ? "Unblock" : "Block"}</button>
+                   </div></td>
+                 </tr>`
+                 )
+                 .join("")}</tbody></table></div></div>`
+          : UI.adminSubTab === "content"
+          ? `<div class="panel"><div class="table-wrap"><table class="studio-table">
+               <thead><tr><th>Marketplace Job</th><th>Client</th><th>Budget</th><th>Status</th></tr></thead>
+               <tbody>${ad.jobs
+                 .map(
+                   (j) => `
+                 <tr>
+                   <td><strong>${esc(j.title)}</strong></td>
+                   <td>${esc(j.company_name || j.companyName)}</td>
+                   <td>${inr(j.budget_inr || j.budgetInr, ctx)}</td>
+                   <td><span class="status-pill status--active">${esc(j.status)}</span></td>
+                 </tr>`
+                 )
+                 .join("")}</tbody></table></div></div>`
+          : UI.adminSubTab === "reports"
+          ? `<div class="panel"><div class="table-wrap"><table class="studio-table">
+               <thead><tr><th>Type / Target</th><th>Reason</th><th>Status</th><th style="text-align:right">Resolve</th></tr></thead>
+               <tbody>${
+                 ad.reports.length || ad.tickets.length
+                   ? [
+                       ...ad.reports.map(
+                         (r) => `
+                       <tr>
+                         <td><strong>${esc(r.kind)}</strong> · ${esc(r.target_label || r.targetLabel)}</td>
+                         <td>${esc(r.reason)}</td>
+                         <td><span class="status-pill status--pending">${esc(r.status)}</span></td>
+                         <td style="text-align:right"><button class="btn-sm-success" data-ws-admin-resolve="report:${esc(r.id)}">Mark Resolved</button></td>
+                       </tr>`
+                       ),
+                       ...ad.tickets.map(
+                         (t) => `
+                       <tr>
+                         <td><strong>Ticket (${esc(t.category)})</strong> · ${esc(t.subject)}</td>
+                         <td>${esc(t.message)}</td>
+                         <td><span class="status-pill status--active">${esc(t.status)}</span></td>
+                         <td style="text-align:right"><button class="btn-sm-success" data-ws-admin-resolve="ticket:${esc(t.id)}">Close Ticket</button></td>
+                       </tr>`
+                       )
+                     ].join("")
+                   : `<tr><td colspan="4" style="text-align:center;padding:28px;color:var(--text-muted)">Zero open reports or tickets.</td></tr>`
+               }</tbody></table></div></div>`
+          : `<div class="panel"><div class="table-wrap"><table class="studio-table">
+               <thead><tr><th>Studio / Ref</th><th>Kind</th><th>Amount</th><th>Plan / Status</th></tr></thead>
+               <tbody>
+                 ${ad.studios
+                   .map(
+                     (st) => `
+                   <tr>
+                     <td><strong>${esc(st.studio_name)}</strong></td>
+                     <td>Studio Plan</td>
+                     <td>${esc(st.currency || "INR")}</td>
+                     <td>
+                       <select class="task-status-select" data-ws-admin-plan="${esc(st.id)}">
+                         <option value="starter" ${st.plan === "starter" ? "selected" : ""}>Starter</option>
+                         <option value="pro" ${st.plan === "pro" ? "selected" : ""}>Pro</option>
+                         <option value="agency" ${st.plan === "agency" ? "selected" : ""}>Agency</option>
+                       </select>
+                     </td>
+                   </tr>`
+                   )
+                   .join("")}
+               </tbody></table></div></div>`
+      }
+    `;
+  }
+
+  /* ======================================================================
+     8. NOTIFICATION POPOVER & MODALS
+     ====================================================================== */
+  function renderNotificationBell(ctx) {
+    const w = ctx.data.workshop;
+    const list = w.notifications || [];
+    const unread = list.filter((n) => !n.isRead).length;
+    return `
+      <div class="notif-wrap">
+        <button type="button" class="notif-btn" id="wsNotifToggle" aria-label="Notifications">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8ZM13.7 20a2 2 0 0 1-3.4 0" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          ${unread ? `<span class="notif-count">${unread}</span>` : ""}
+        </button>
+        ${
+          UI.notifOpen
+            ? `<div class="notif-popover">
+                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                   <strong style="font-size:.88rem;">Notifications</strong>
+                   <button type="button" class="text-link text-link--sm" data-ws-read-notifs>Mark all read</button>
+                 </div>
+                 ${
+                   list.length
+                     ? list
+                         .map(
+                           (n) => `
+                       <div class="notif-item ${n.isRead ? "" : "is-unread"}" data-ws-open-notif="${ctx.esc(n.id)}:${ctx.esc(n.linkTab)}">
+                         <strong>${ctx.esc(n.title)}</strong>
+                         <span>${ctx.esc(n.body)} · ${ctx.esc(n.time)}</span>
+                       </div>`
+                         )
+                         .join("")
+                     : `<div style="font-size:.8rem;color:var(--text-muted);padding:12px 0;">All caught up!</div>`
+                 }
+               </div>`
+            : ""
+        }
+      </div>
+    `;
+  }
+
+  function unreadMessageCount(ctx) {
+    return (ctx.data.workshop.directThreads || []).reduce((s, t) => s + (Number(t.unread) || 0), 0);
+  }
+
+  function unreadNotifCount(ctx) {
+    return (ctx.data.workshop.notifications || []).filter((n) => !n.isRead).length;
+  }
+
+  function openWorkshopModal(type, arg, ctx) {
+    const { data, esc, showModal, closeModal, toast, saveData, renderShell, isCloud } = ctx;
+    const w = data.workshop;
+
+    if (type === "post-job") {
+      showModal(`
+        <div class="modal-head"><h2>Post a New Job</h2><button class="modal-close" data-close-modal>✕</button></div>
+        <form class="modal-form" id="wsPostJobForm">
+          <div class="field"><label class="field-label">Job title</label><input class="modal-input" name="title" placeholder="e.g. Redesign our SaaS website" required /></div>
+          <div class="modal-grid-2">
+            <div class="field"><label class="field-label">Category</label>
+              <select class="modal-select" name="category"><option>Web Design</option><option>Branding</option><option>Video &amp; Motion</option><option>Development</option></select>
+            </div>
+            <div class="field"><label class="field-label">Experience level</label>
+              <select class="modal-select" name="experienceLevel"><option>Beginner</option><option selected>Intermediate</option><option>Expert</option></select>
+            </div>
+          </div>
+          <div class="modal-grid-2">
+            <div class="field"><label class="field-label">Pricing type</label>
+              <select class="modal-select" name="pricingType"><option value="fixed">Fixed Price (INR)</option><option value="hourly">Hourly Rate (INR/hr)</option></select>
+            </div>
+            <div class="field"><label class="field-label">Budget (INR ₹)</label><input class="modal-input" name="budgetInr" type="number" min="500" value="35000" required /></div>
+          </div>
+          <div class="field"><label class="field-label">Skills required (comma separated)</label><input class="modal-input" name="skills" value="UI/UX Design, Figma" /></div>
+          <div class="field"><label class="field-label">Project details</label><textarea class="modal-textarea" name="description" required></textarea></div>
+          <div class="modal-actions"><button type="button" class="btn-sm-secondary" data-close-modal>Cancel</button><button type="submit" class="btn-sm-primary">Publish job</button></div>
+        </form>
+      `);
+      document.getElementById("wsPostJobForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const f = e.target;
+        const job = {
+          id: ctx.uid("job"),
+          clientId: (w.profile && w.profile.id) || "me",
+          clientName: ctx.session.name,
+          companyName: data.settings.studioName,
+          title: f.title.value.trim(),
+          category: f.category.value,
+          experienceLevel: f.experienceLevel.value,
+          pricingType: f.pricingType.value,
+          budgetInr: Number(f.budgetInr.value) || 15000,
+          skillsRequired: f.skills.value.split(",").map((s) => s.trim()).filter(Boolean),
+          description: f.description.value.trim(),
+          status: "Open",
+          saved: false,
+          createdAt: "Just now"
+        };
+        if (isCloud && window.VelaCloud) {
+          try {
+            const created = await window.VelaCloud.createJob(job);
+            if (created) job.id = created.id;
+            window.VelaCloud.addNotification(null, "job", "Job published", job.title, "jobs");
+          } catch (err) { toast(err.message || "Could not post job", "error"); return; }
+        }
+        w.jobs.unshift(job);
+        w.notifications.unshift({ id: ctx.uid("ntf"), kind: "job", title: "New job posted", body: job.title, linkTab: "jobs", isRead: false, time: "Just now" });
+        saveData();
+        closeModal();
+        ctx.setActivePage("jobs");
+        toast("Job posted live!", "success");
+      });
+    } else if (type === "apply-job") {
+      const job = (w.jobs || []).find((j) => j.id === arg);
+      if (!job) return;
+      showModal(`
+        <div class="modal-head"><div><div class="card-eyebrow">${esc(job.companyName)}</div><h2>Apply: ${esc(job.title)}</h2></div><button class="modal-close" data-close-modal>✕</button></div>
+        <form class="modal-form" id="wsApplyForm">
+          <div class="modal-grid-2">
+            <div class="field"><label class="field-label">Your bid (INR ₹)</label><input class="modal-input" name="bidInr" type="number" min="500" value="${Number(job.budgetInr) || 15000}" required /></div>
+            <div class="field"><label class="field-label">Delivery (days)</label><input class="modal-input" name="deliveryDays" type="number" min="1" value="10" required /></div>
+          </div>
+          <div class="field"><label class="field-label">Cover letter</label><textarea class="modal-textarea" name="coverLetter" placeholder="Why you're the best fit + relevant experience…" required></textarea></div>
+          <div class="field"><label class="field-label">Proposed milestone/payment terms</label><input class="modal-input" name="termsNotes" value="50% advance milestone, 50% on final approval" /></div>
+          <div class="modal-actions"><button type="button" class="btn-sm-secondary" data-close-modal>Cancel</button><button type="submit" class="btn-sm-primary">Submit proposal</button></div>
+        </form>
+      `);
+      document.getElementById("wsApplyForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const f = e.target;
+        const prop = {
+          id: ctx.uid("prop"),
+          jobId: job.id,
+          freelancerId: (w.profile && w.profile.id) || "usr_akshay",
+          freelancerName: ctx.session.name,
+          coverLetter: f.coverLetter.value.trim(),
+          bidInr: Number(f.bidInr.value) || job.budgetInr,
+          deliveryDays: Number(f.deliveryDays.value) || 7,
+          termsNotes: f.termsNotes.value.trim(),
+          status: "Submitted",
+          updatedAt: "Just now"
+        };
+        if (isCloud && window.VelaCloud) {
+          try {
+            const created = await window.VelaCloud.submitProposal(prop);
+            if (created) prop.id = created.id;
+          } catch (err) { toast(err.message || "Could not submit proposal", "error"); return; }
+        }
+        w.proposals.unshift(prop);
+        w.notifications.unshift({ id: ctx.uid("ntf"), kind: "proposal", title: "Proposal submitted", body: `Applied to ${job.title}`, linkTab: "proposals", isRead: false, time: "Just now" });
+        saveData();
+        closeModal();
+        ctx.setActivePage("proposals");
+        toast("Proposal sent!", "success");
+      });
+    } else if (type === "new-service") {
+      showModal(`
+        <div class="modal-head"><h2>List a Service Package</h2><button class="modal-close" data-close-modal>✕</button></div>
+        <form class="modal-form" id="wsNewServiceForm">
+          <div class="field"><label class="field-label">Service title</label><input class="modal-input" name="title" placeholder="e.g. Custom Webflow / React Landing Page" required /></div>
+          <div class="modal-grid-2">
+            <div class="field"><label class="field-label">Category</label><select class="modal-select" name="category"><option>Web Design</option><option>Branding</option><option>Video &amp; Motion</option><option>Development</option></select></div>
+            <div class="field"><label class="field-label">Sample link</label><input class="modal-input" name="sampleUrl" placeholder="https://..." /></div>
+          </div>
+          <div class="field"><label class="field-label">Summary</label><textarea class="modal-textarea" name="summary" required></textarea></div>
+          <div class="modal-grid-2">
+            <div class="field"><label class="field-label">Basic (INR ₹)</label><input class="modal-input" name="pBasic" type="number" value="12000" required /></div>
+            <div class="field"><label class="field-label">Standard (INR ₹)</label><input class="modal-input" name="pStandard" type="number" value="25000" required /></div>
+          </div>
+          <div class="modal-grid-2">
+            <div class="field"><label class="field-label">Premium (INR ₹)</label><input class="modal-input" name="pPremium" type="number" value="48000" required /></div>
+            <div class="field"><label class="field-label">Optional add-on name</label><input class="modal-input" name="addonName" value="Express 48-hour turnaround" /></div>
+          </div>
+          <div class="modal-actions"><button type="button" class="btn-sm-secondary" data-close-modal>Cancel</button><button type="submit" class="btn-sm-primary">Publish service</button></div>
+        </form>
+      `);
+      document.getElementById("wsNewServiceForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const f = e.target;
+        const srv = {
+          id: ctx.uid("srv"),
+          freelancerId: (w.profile && w.profile.id) || "usr_akshay",
+          freelancerName: ctx.session.name,
+          title: f.title.value.trim(),
+          category: f.category.value,
+          summary: f.summary.value.trim(),
+          sampleUrl: f.sampleUrl.value.trim(),
+          packages: {
+            basic: { label: "Basic", priceInr: Number(f.pBasic.value) || 12000, days: 5, deliverables: "Core starter package" },
+            standard: { label: "Standard", priceInr: Number(f.pStandard.value) || 25000, days: 9, deliverables: "Full responsive package + revisions" },
+            premium: { label: "Premium", priceInr: Number(f.pPremium.value) || 48000, days: 15, deliverables: "End-to-end launch + priority support" }
+          },
+          addons: f.addonName.value.trim() ? [{ id: ctx.uid("add"), name: f.addonName.value.trim(), priceInr: 4000 }] : []
+        };
+        if (isCloud && window.VelaCloud) {
+          try {
+            const created = await window.VelaCloud.createService(srv);
+            if (created) srv.id = created.id;
+          } catch (err) { toast(err.message || "Could not list service", "error"); return; }
+        }
+        w.services.unshift(srv);
+        saveData();
+        closeModal();
+        renderShell();
+        toast("Service package listed!", "success");
+      });
+    } else if (type === "new-portfolio") {
+      showModal(`
+        <div class="modal-head"><h2>Add Portfolio Sample</h2><button class="modal-close" data-close-modal>✕</button></div>
+        <form class="modal-form" id="wsNewPfForm">
+          <div class="field"><label class="field-label">Project title</label><input class="modal-input" name="title" required /></div>
+          <div class="modal-grid-2">
+            <div class="field"><label class="field-label">Category</label><input class="modal-input" name="category" value="Web Design" required /></div>
+            <div class="field"><label class="field-label">Live URL (optional)</label><input class="modal-input" name="projectUrl" type="url" placeholder="https://..." /></div>
+          </div>
+          <div class="field"><label class="field-label">Summary</label><textarea class="modal-textarea" name="summary" required></textarea></div>
+          <div class="modal-actions"><button type="button" class="btn-sm-secondary" data-close-modal>Cancel</button><button type="submit" class="btn-sm-primary">Save sample</button></div>
+        </form>
+      `);
+      document.getElementById("wsNewPfForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const f = e.target;
+        const item = { id: ctx.uid("pf"), ownerId: (w.profile && w.profile.id) || "me", title: f.title.value.trim(), category: f.category.value.trim(), imageUrl: "assets/hero-dark.jpg", projectUrl: f.projectUrl.value.trim(), summary: f.summary.value.trim() };
+        if (isCloud && window.VelaCloud) await window.VelaCloud.addPortfolioItem(item);
+        w.portfolio.unshift(item);
+        saveData();
+        closeModal();
+        renderShell();
+        toast("Portfolio item added!", "success");
+      });
+    } else if (type === "new-review") {
+      let stars = 5;
+      showModal(`
+        <div class="modal-head"><h2>Leave Verified Review</h2><button class="modal-close" data-close-modal>✕</button></div>
+        <form class="modal-form" id="wsNewReviewForm">
+          <div class="field"><label class="field-label">Who are you reviewing?</label><input class="modal-input" name="revieweeName" placeholder="e.g. Ananya Verma / Kova Coffee" required /></div>
+          <div class="modal-grid-2">
+            <div class="field"><label class="field-label">Project title</label><input class="modal-input" name="projectTitle" placeholder="e.g. Packaging Design" required /></div>
+            <div class="field"><label class="field-label">Your role</label><select class="modal-select" name="reviewerRole"><option value="client">Client reviewing Freelancer</option><option value="freelancer">Freelancer reviewing Client</option></select></div>
+          </div>
+          <div class="field">
+            <label class="field-label">Star rating</label>
+            <div class="star-picker" id="wsStarPicker">
+              ${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="star-btn is-lit" data-star="${n}">★</button>`).join("")}
+            </div>
+          </div>
+          <div class="field"><label class="field-label">Review comment</label><textarea class="modal-textarea" name="comment" required></textarea></div>
+          <div class="modal-actions"><button type="button" class="btn-sm-secondary" data-close-modal>Cancel</button><button type="submit" class="btn-sm-primary">Publish review</button></div>
+        </form>
+      `);
+      document.getElementById("wsStarPicker").addEventListener("click", (ev) => {
+        const b = ev.target.closest("[data-star]");
+        if (!b) return;
+        stars = Number(b.dataset.star);
+        document.querySelectorAll("#wsStarPicker .star-btn").forEach((el) => el.classList.toggle("is-lit", Number(el.dataset.star) <= stars));
+      });
+      document.getElementById("wsNewReviewForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const f = e.target;
+        const rev = { id: ctx.uid("rev"), reviewerName: ctx.session.name, revieweeId: (w.profile && w.profile.id) || "me", revieweeName: f.revieweeName.value.trim(), reviewerRole: f.reviewerRole.value, projectTitle: f.projectTitle.value.trim(), rating: stars, comment: f.comment.value.trim(), verified: true, createdAt: "Just now" };
+        if (isCloud && window.VelaCloud) await window.VelaCloud.postReview(rev);
+        w.reviews.unshift(rev);
+        saveData();
+        closeModal();
+        renderShell();
+        toast("Verified review published!", "success");
+      });
+    } else if (type === "view-talent") {
+      const t = (w.talent || []).find((x) => x.id === arg);
+      if (!t) return;
+      showModal(`
+        <div class="modal-head"><div><div class="card-eyebrow">${esc(t.companyName || "Freelancer")}</div><h2>${esc(t.fullName)}</h2></div><button class="modal-close" data-close-modal>✕</button></div>
+        <p style="margin:0 0 12px;font-size:.86rem;color:var(--text-secondary)">${esc(t.bio)}</p>
+        <div class="tag-row" style="margin-bottom:14px;">${(t.skills || []).map((s) => `<span class="skill-tag">${esc(s)}</span>`).join("")}</div>
+        <div class="client-stats" style="margin-bottom:14px;">
+          <div><span>Hourly Rate</span><strong>${inr(t.hourlyRateInr, ctx)}/hr</strong></div>
+          <div><span>Experience</span><strong>${t.experienceYears} yrs · ${t.rating} ★</strong></div>
+        </div>
+        <div class="portfolio-grid">
+          ${(w.portfolio || []).map((pf) => `<div class="portfolio-tile"><div class="portfolio-thumb">${pf.imageUrl ? `<img src="${esc(pf.imageUrl)}" />` : ""}</div><div style="padding:10px;"><strong style="font-size:.84rem;">${esc(pf.title)}</strong></div></div>`).join("")}
+        </div>
+        <div class="modal-actions"><button class="btn-sm-primary" data-ws-hire="${esc(t.id)}">Hire / Message ${esc(t.fullName)}</button></div>
+      `);
+    }
+  }
+
+  /* ======================================================================
+     9. EVENTS & DYNAMIC FORM BINDING
+     ====================================================================== */
+  function bindDynamic(ctx) {
+    const jt = document.getElementById("jobTypeFilter");
+    if (jt) jt.addEventListener("change", (e) => { UI.jobType = e.target.value; ctx.renderShell(); });
+    const jl = document.getElementById("jobLevelFilter");
+    if (jl) jl.addEventListener("change", (e) => { UI.jobLevel = e.target.value; ctx.renderShell(); });
+
+    const profForm = document.getElementById("wsProfileForm");
+    if (profForm) {
+      profForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const f = e.target;
+        const p = ctx.data.workshop.profile;
+        p.fullName = f.fullName.value.trim() || p.fullName;
+        if (p.role !== "admin") p.role = f.role.value;
+        p.headline = f.headline.value.trim();
+        p.bio = f.bio.value.trim();
+        p.skills = f.skills.value.split(",").map((s) => s.trim()).filter(Boolean);
+        p.hourlyRateInr = Number(f.hourlyRateInr.value) || 1500;
+        p.experienceYears = Number(f.experienceYears.value) || 1;
+        p.companyName = f.companyName.value.trim();
+        p.privacyPublicProfile = f.privacyPublicProfile.checked;
+        ctx.saveData();
+        if (ctx.isCloud && window.VelaCloud) await window.VelaCloud.updateProfile(p);
+        ctx.renderShell();
+        ctx.toast("Profile saved!", "success");
+      });
+    }
+
+    const avatarIn = document.getElementById("wsAvatarInput");
+    if (avatarIn) {
+      avatarIn.addEventListener("change", async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file || file.size > 1024 * 1024) { if (file) ctx.toast("Choose image under 1MB", "error"); return; }
+        if (ctx.isCloud && window.VelaCloud) {
+          const url = await window.VelaCloud.uploadAssetFile(file);
+          if (url) {
+            ctx.data.workshop.profile.avatarUrl = url;
+            await window.VelaCloud.updateProfile(ctx.data.workshop.profile);
+            ctx.saveData(); ctx.renderShell(); ctx.toast("Photo uploaded!", "success"); return;
+          }
+        }
+        const r = new FileReader();
+        r.onload = () => { ctx.data.workshop.profile.avatarUrl = String(r.result); ctx.saveData(); ctx.renderShell(); ctx.toast("Photo updated!", "success"); };
+        r.readAsDataURL(file);
+      });
+    }
+
+    const safetyForm = document.getElementById("wsSafetyForm");
+    if (safetyForm) {
+      safetyForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const f = e.target;
+        const rep = { id: ctx.uid("rep"), kind: f.kind.value, targetLabel: f.targetLabel.value.trim(), reason: f.reason.value.trim(), status: "Open", createdAt: "Just now" };
+        if (ctx.isCloud && window.VelaCloud) await window.VelaCloud.createReport(rep);
+        ctx.data.workshop.reports.unshift(rep);
+        ctx.saveData(); ctx.renderShell(); ctx.toast("Safety report logged for review.", "info");
+      });
+    }
+
+    const supForm = document.getElementById("wsSupportForm");
+    if (supForm) {
+      supForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const f = e.target;
+        const t = { id: ctx.uid("sup"), category: f.category.value, subject: f.subject.value.trim(), message: f.message.value.trim(), status: "Open", createdAt: "Just now" };
+        if (ctx.isCloud && window.VelaCloud) await window.VelaCloud.createSupportTicket(t);
+        ctx.data.workshop.supportTickets.unshift(t);
+        ctx.saveData(); ctx.renderShell(); ctx.toast("Support ticket submitted! We'll review shortly.", "success");
+      });
+    }
+
+    let pendingAttach = { url: "", name: "" };
+    const dmAttach = document.getElementById("dmAttachInput");
+    if (dmAttach) {
+      dmAttach.addEventListener("change", async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        pendingAttach.name = file.name;
+        const lbl = document.getElementById("dmAttachLabel");
+        if (lbl) lbl.textContent = file.name;
+        if (ctx.isCloud && window.VelaCloud && file.size <= 2 * 1024 * 1024) {
+          const url = await window.VelaCloud.uploadAssetFile(file);
+          if (url) pendingAttach.url = url;
+        }
+      });
+    }
+
+    const dmForm = document.getElementById("dmComposeForm");
+    if (dmForm) {
+      dmForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const body = e.target.body.value.trim();
+        if (!body) return;
+        const th = (ctx.data.workshop.directThreads || []).find((t) => t.id === dmForm.dataset.threadId);
+        if (!th) return;
+        th.messages.push({ id: ctx.uid("dm"), from: "me", sender: "You", time: "Just now", body, attachmentUrl: pendingAttach.url, attachmentName: pendingAttach.name });
+        ctx.saveData();
+        if (ctx.isCloud && window.VelaCloud) {
+          await window.VelaCloud.sendDirectMessage(th.partnerId, ctx.session.name, th.contextLabel, body, pendingAttach.url, pendingAttach.name);
+        }
+        ctx.renderShell();
+      });
+    }
+
+    document.querySelectorAll("[data-ws-admin-plan]").forEach((sel) => {
+      sel.addEventListener("change", async (e) => {
+        if (ctx.isCloud && window.VelaCloud) {
+          const ok = await window.VelaCloud.adminAction("studio", sel.dataset.wsAdminPlan, { plan: e.target.value });
+          if (ok) { ctx.toast("Updated studio plan", "success"); UI.adminData = null; ctx.renderShell(); }
+        }
+      });
+    });
+  }
+
+  async function handleClick(target, ctx) {
+    const w = ctx.data.workshop;
+
+    if (target.closest("#wsNotifToggle")) {
+      UI.notifOpen = !UI.notifOpen;
+      ctx.renderShell();
+      return true;
+    }
+    if (target.closest("[data-ws-read-notifs]")) {
+      (w.notifications || []).forEach((n) => { n.isRead = true; });
+      if (ctx.isCloud && window.VelaCloud) window.VelaCloud.markAllNotificationsRead();
+      ctx.saveData(); ctx.renderShell(); return true;
+    }
+    const openNotif = target.closest("[data-ws-open-notif]");
+    if (openNotif) {
+      const [id, tab] = openNotif.dataset.wsOpenNotif.split(":");
+      const n = (w.notifications || []).find((x) => x.id === id);
+      if (n) n.isRead = true;
+      UI.notifOpen = false;
+      ctx.setActivePage(tab || "overview");
+      ctx.saveData(); return true;
+    }
+    const jc = target.closest("[data-ws-job-cat]");
+    if (jc) { UI.jobCategory = jc.dataset.wsJobCat; ctx.renderShell(); return true; }
+    if (target.closest("[data-ws-saved-only]")) { UI.savedOnly = !UI.savedOnly; ctx.renderShell(); return true; }
+    if (target.closest("[data-ws-reset-job-filters]")) { UI.jobCategory = "All"; UI.jobType = "All"; UI.jobLevel = "All"; UI.savedOnly = false; ctx.renderShell(); return true; }
+    const sj = target.closest("[data-ws-save-job]");
+    if (sj) {
+      const j = (w.jobs || []).find((x) => x.id === sj.dataset.wsSaveJob);
+      if (j) {
+        j.saved = !j.saved;
+        if (ctx.isCloud && window.VelaCloud) window.VelaCloud.toggleSavedJob(j.id, j.saved);
+        ctx.saveData(); ctx.renderShell();
+        ctx.toast(j.saved ? "Job bookmarked!" : "Removed bookmark", "info");
+      }
+      return true;
+    }
+    const aj = target.closest("[data-ws-apply-job]");
+    if (aj) { openWorkshopModal("apply-job", aj.dataset.wsApplyJob, ctx); return true; }
+    const wm = target.closest("[data-ws-modal]");
+    if (wm) { openWorkshopModal(wm.dataset.wsModal, null, ctx); return true; }
+    const neg = target.closest("[data-ws-negotiate]");
+    if (neg) {
+      const p = (w.proposals || []).find((x) => x.id === neg.dataset.wsNegotiate);
+      if (!p) return true;
+      ctx.showModal(`
+        <div class="modal-head"><h2>Negotiate Terms</h2><button class="modal-close" data-close-modal>✕</button></div>
+        <form class="modal-form" id="wsNegForm">
+          <div class="field"><label class="field-label">Updated bid (INR ₹)</label><input class="modal-input" name="bidInr" type="number" value="${p.bidInr}" required /></div>
+          <div class="field"><label class="field-label">Negotiation / terms note</label><textarea class="modal-textarea" name="termsNotes" required>${ctx.esc(p.termsNotes)}</textarea></div>
+          <div class="modal-actions"><button type="button" class="btn-sm-secondary" data-close-modal>Cancel</button><button type="submit" class="btn-sm-primary">Send counter-offer</button></div>
+        </form>
+      `);
+      document.getElementById("wsNegForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        p.bidInr = Number(e.target.bidInr.value) || p.bidInr;
+        p.termsNotes = e.target.termsNotes.value.trim();
+        p.status = "Negotiating";
+        if (ctx.isCloud && window.VelaCloud) await window.VelaCloud.updateProposal(p.id, "Negotiating", p.termsNotes);
+        ctx.saveData(); ctx.closeModal(); ctx.renderShell(); ctx.toast("Negotiation terms updated!", "success");
+      });
+      return true;
+    }
+    const ps = target.closest("[data-ws-prop-status]");
+    if (ps) {
+      const [id, st] = ps.dataset.wsPropStatus.split(":");
+      const p = (w.proposals || []).find((x) => x.id === id);
+      if (p) {
+        p.status = st;
+        if (ctx.isCloud && window.VelaCloud) await window.VelaCloud.updateProposal(p.id, st);
+        w.notifications.unshift({ id: ctx.uid("ntf"), kind: "proposal", title: `Proposal ${st}`, body: `${p.freelancerName} — ${ctx.money((p.bidInr || 0) / 84)}`, linkTab: "proposals", isRead: false, time: "Just now" });
+        ctx.saveData(); ctx.renderShell(); ctx.toast(`Proposal marked ${st}`, st === "Accepted" ? "success" : "info");
+      }
+      return true;
+    }
+    const tt = target.closest("[data-ws-talent-tab]");
+    if (tt) { UI.talentSubTab = tt.dataset.wsTalentTab; ctx.renderShell(); return true; }
+    const pt = target.closest("[data-ws-prof-tab]");
+    if (pt) { UI.profileSubTab = pt.dataset.wsProfTab; ctx.renderShell(); return true; }
+    const at = target.closest("[data-ws-admin-tab]");
+    if (at) { UI.adminSubTab = at.dataset.wsAdminTab; ctx.renderShell(); return true; }
+    if (target.closest("[data-ws-admin-refresh]")) { UI.adminData = null; ctx.renderShell(); return true; }
+    const tier = target.closest("[data-ws-tier]");
+    if (tier) { const [sid, k] = tier.dataset.wsTier.split(":"); UI.selectedServiceTiers[sid] = k; ctx.renderShell(); return true; }
+    const addon = target.closest("[data-ws-addon]");
+    if (addon) {
+      const [sid, aid] = addon.dataset.wsAddon.split(":");
+      const arr = UI.selectedServiceAddons[sid] || [];
+      UI.selectedServiceAddons[sid] = arr.includes(aid) ? arr.filter((x) => x !== aid) : [...arr, aid];
+      ctx.renderShell(); return true;
+    }
+    const ordSrv = target.closest("[data-ws-order-service]");
+    if (ordSrv) {
+      const [sid, tierKey, totalInr] = ordSrv.dataset.wsOrderService.split(":");
+      const srv = (w.services || []).find((x) => x.id === sid);
+      if (srv) {
+        w.notifications.unshift({ id: ctx.uid("ntf"), kind: "payment", title: "Service booked", body: `${srv.title} (${tierKey}) — ${inr(totalInr, ctx)}`, linkTab: "invoices", isRead: false, time: "Just now" });
+        ctx.saveData(); ctx.renderShell();
+        ctx.toast(`Booked ${srv.title} (${tierKey})! Create invoice or message ${srv.freelancerName}.`, "success");
+      }
+      return true;
+    }
+    const sh = target.closest("[data-ws-shortlist]");
+    if (sh) {
+      const t = (w.talent || []).find((x) => x.id === sh.dataset.wsShortlist);
+      if (t) { t.shortlisted = !t.shortlisted; ctx.saveData(); ctx.renderShell(); ctx.toast(t.shortlisted ? `Shortlisted ${t.fullName}` : "Removed from shortlist", "info"); }
+      return true;
+    }
+    const vt = target.closest("[data-ws-view-talent]");
+    if (vt) { openWorkshopModal("view-talent", vt.dataset.wsViewTalent, ctx); return true; }
+    const hire = target.closest("[data-ws-hire]");
+    if (hire) {
+      const t = (w.talent || []).find((x) => x.id === hire.dataset.wsHire);
+      if (t) {
+        let th = (w.directThreads || []).find((x) => x.partnerName === t.fullName);
+        if (!th) {
+          th = { id: ctx.uid("thr"), partnerId: t.id, partnerName: t.fullName, partnerCompany: t.companyName || "Freelancer", contextLabel: t.headline, unread: 0, blocked: false, messages: [{ id: ctx.uid("dm"), from: "me", sender: "You", time: "Just now", body: `Hi ${t.fullName}, we'd love to discuss hiring you on Vela Workshop!` }] };
+          w.directThreads.unshift(th);
+        }
+        UI.activeThreadId = th.id;
+        ctx.closeModal();
+        ctx.setActivePage("messages");
+        ctx.toast(`Opened chat with ${t.fullName}`, "success");
+      }
+      return true;
+    }
+    const thBtn = target.closest("[data-ws-thread]");
+    if (thBtn) { UI.activeThreadId = thBtn.dataset.wsThread; ctx.renderShell(); return true; }
+    const repBtn = target.closest("[data-ws-report]");
+    if (repBtn) {
+      UI.profileSubTab = "safety";
+      ctx.setActivePage("profile");
+      ctx.toast(`Report form ready for ${repBtn.dataset.wsReport}`, "info");
+      return true;
+    }
+    const blkBtn = target.closest("[data-ws-block]");
+    if (blkBtn) {
+      const name = blkBtn.dataset.wsBlock;
+      if (!(w.blockedLabels || []).includes(name)) (w.blockedLabels ||= []).push(name);
+      if (ctx.isCloud && window.VelaCloud) window.VelaCloud.blockUser(name);
+      UI.activeThreadId = null;
+      ctx.saveData(); ctx.renderShell(); ctx.toast(`Blocked ${name}`, "info"); return true;
+    }
+    const av = target.closest("[data-ws-admin-verify]");
+    if (av && ctx.isCloud && window.VelaCloud) {
+      const [id, val] = av.dataset.wsAdminVerify.split(":");
+      await window.VelaCloud.adminAction("profile", id, { verified_badge: val === "true" });
+      UI.adminData = null; ctx.renderShell(); ctx.toast("Verification updated", "success"); return true;
+    }
+    const ab = target.closest("[data-ws-admin-block]");
+    if (ab && ctx.isCloud && window.VelaCloud) {
+      const [id, val] = ab.dataset.wsAdminBlock.split(":");
+      await window.VelaCloud.adminAction("profile", id, { is_blocked: val === "true" });
+      UI.adminData = null; ctx.renderShell(); ctx.toast("User status updated", "info"); return true;
+    }
+    const ar = target.closest("[data-ws-admin-resolve]");
+    if (ar && ctx.isCloud && window.VelaCloud) {
+      const [kind, id] = ar.dataset.wsAdminResolve.split(":");
+      await window.VelaCloud.adminAction(kind, id, { status: "Resolved" });
+      UI.adminData = null; ctx.renderShell(); ctx.toast("Marked resolved", "success"); return true;
+    }
+    return false;
+  }
+
+  window.VelaWorkshop = {
+    renderJobs,
+    renderProposals,
+    renderTalentAndServices,
+    renderMessages,
+    renderProfileHub,
+    renderSupport,
+    renderAdmin,
+    renderNotificationBell,
+    unreadMessageCount,
+    unreadNotifCount,
+    bindDynamic,
+    handleClick,
+    closeNotif: () => { UI.notifOpen = false; }
+  };
+})();

@@ -88,6 +88,16 @@
   function ensureSettings(obj) {
     const defaults = clone(window.VELA_SEED_DATA.settings);
     obj.settings = Object.assign(defaults, obj.settings || {});
+    obj.currency = obj.currency || "INR";
+    if (!obj.exchangeRates || !obj.exchangeRates.INR) {
+      obj.exchangeRates = clone(window.VELA_SEED_DATA.exchangeRates);
+    }
+    const wSeed = clone(window.WORKSHOP_SEED || {});
+    obj.workshop = Object.assign(wSeed, obj.workshop || {});
+    if (session && obj.workshop.profile && (!obj.workshop.profile.fullName || obj.workshop.profile.fullName === "Akshay Kumar") && session.email !== "akshay80775@gmail.com") {
+      obj.workshop.profile.fullName = session.name || obj.workshop.profile.fullName;
+      obj.workshop.profile.email = session.email || obj.workshop.profile.email;
+    }
     try {
       const pickedPlan = localStorage.getItem("vela_selected_plan");
       if (pickedPlan) {
@@ -96,6 +106,27 @@
       }
     } catch (e) {}
     return obj;
+  }
+
+  function recalcMonthlyRevenue() {
+    if (!data) return;
+    const now = new Date();
+    const months = [];
+    const map = {};
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      map[key] = { month: d.toLocaleDateString("en-US", { month: "short" }), amount: 0 };
+      months.push(key);
+    }
+    (data.invoices || []).forEach((inv) => {
+      if (inv.status !== "Paid") return;
+      const amt = invoiceGrandTotalUsd(inv);
+      const key = String(inv.issueDate || inv.dueDate || "").slice(0, 7);
+      if (map[key]) map[key].amount += amt;
+      else map[months[months.length - 1]].amount += amt;
+    });
+    data.monthlyRevenueUsd = months.map((k) => map[k]);
   }
 
   function loadData() {
@@ -128,7 +159,7 @@
   }
 
   function getClient(id) {
-    return data.clients.find((c) => c.id === id) || { name: "Unknown", company: "—", email: "", phone: "", color: "amber" };
+    return data.clients.find((c) => c.id === id) || { id: "", name: "", company: "No client selected", email: "", phone: "", color: "amber" };
   }
 
   function getProject(id) {
@@ -280,31 +311,70 @@
      ====================================================================== */
 
   function renderOverview() {
+    recalcMonthlyRevenue();
     const projects = scopedProjects();
     const deliverables = scopedDeliverables();
     const invoices = scopedInvoices();
 
-    const paidTotal = invoices.filter((i) => i.status === "Paid").reduce((s, i) => s + i.amountUsd, 0);
-    const pendingTotal = invoices.filter((i) => i.status === "Pending" || i.status === "Overdue").reduce((s, i) => s + i.amountUsd, 0);
+    // Consistent revenue calculations including Tax/GST across KPIs and chart
+    const paidTotal = invoices.filter((i) => i.status === "Paid").reduce((s, i) => s + invoiceGrandTotalUsd(i), 0);
+    const pendingTotal = invoices.filter((i) => i.status === "Pending" || i.status === "Overdue").reduce((s, i) => s + invoiceGrandTotalUsd(i), 0);
     const overdueCount = invoices.filter((i) => i.status === "Overdue").length;
     const activeCount = projects.filter((p) => p.status !== "Completed").length;
     const reviewQueue = deliverables.filter((d) => d.status === "Pending Review");
-    const maxRev = Math.max(...data.monthlyRevenueUsd.map((m) => m.amount), 1);
+    const maxRev = Math.max(...(data.monthlyRevenueUsd || []).map((m) => m.amount), 1);
+
+    const previewCli = previewClientId ? getClient(previewClientId) : null;
+    const clientWelcomeName = (previewCli && previewCli.name) || (session && session.name) || "there";
+    const clientCompanyLabel = (previewCli && previewCli.name && previewCli.company) || data.settings.studioName;
 
     const kpis =
       roleMode === "freelancer"
         ? [
-            { label: "Total Collected", val: money(paidTotal), meta: "+37% vs last month", cls: "kpi-meta--up", icon: ICONS.invoices },
-            { label: "Pending Invoices", val: money(pendingTotal), meta: overdueCount ? `${overdueCount} overdue reminder` : "All on schedule", cls: overdueCount ? "kpi-meta--warn" : "", icon: ICONS.overview },
-            { label: "Active Projects", val: activeCount, meta: `${data.clients.length} total clients`, cls: "", icon: ICONS.projects },
-            { label: "Awaiting Approval", val: reviewQueue.length, meta: reviewQueue.length ? "Ready for client sign-off" : "Inbox zero", cls: reviewQueue.length ? "kpi-meta--warn" : "kpi-meta--up", icon: ICONS.deliverables }
+            { label: "Total Collected", val: money(paidTotal), meta: paidTotal > 0 ? `${invoices.filter((i) => i.status === "Paid").length} paid invoice(s)` : "No paid invoices yet", cls: paidTotal > 0 ? "kpi-meta--up" : "", icon: ICONS.invoices },
+            { label: "Pending Invoices", val: money(pendingTotal), meta: overdueCount ? `${overdueCount} overdue reminder` : pendingTotal > 0 ? "All on schedule" : "Nothing pending", cls: overdueCount ? "kpi-meta--warn" : "", icon: ICONS.overview },
+            { label: "Active Projects", val: activeCount, meta: `${data.clients.length} total client${data.clients.length === 1 ? "" : "s"}`, cls: "", icon: ICONS.projects },
+            { label: "Awaiting Approval", val: reviewQueue.length, meta: reviewQueue.length ? "Ready for client sign-off" : "All caught up", cls: reviewQueue.length ? "kpi-meta--warn" : "kpi-meta--up", icon: ICONS.deliverables }
           ]
         : [
             { label: "Active Projects", val: activeCount, meta: `With ${data.settings.studioName}`, cls: "", icon: ICONS.projects },
             { label: "Needs Your Review", val: reviewQueue.length, meta: "Click to approve or add notes", cls: reviewQueue.length ? "kpi-meta--warn" : "kpi-meta--up", icon: ICONS.deliverables },
             { label: "Balance Due", val: money(pendingTotal), meta: overdueCount ? "Includes past due invoice" : "No overdue balance", cls: overdueCount ? "kpi-meta--warn" : "", icon: ICONS.invoices },
-            { label: "Total Paid", val: money(paidTotal), meta: "Thank you for partnering!", cls: "kpi-meta--up", icon: ICONS.check }
+            { label: "Total Paid", val: money(paidTotal), meta: paidTotal > 0 ? "Thank you for partnering!" : "No payments recorded yet", cls: "kpi-meta--up", icon: ICONS.check }
           ];
+
+    const hasClient = data.clients.length > 0;
+    const hasProject = data.projects.length > 0;
+    const hasInvoice = data.invoices.length > 0;
+    const quickStartHtml =
+      roleMode === "freelancer" && (!hasClient || !hasProject || !hasInvoice)
+        ? `<section class="quickstart-card">
+            <div class="quickstart-head">
+              <div>
+                <h2>Welcome, ${esc((session && session.name) || "there")} — Quick Start</h2>
+                <p>Finish these 3 steps to launch your workshop &amp; share your first client portal link.</p>
+              </div>
+              <button type="button" class="btn-sm-secondary" data-nav="settings">Customize Logo &amp; UPI</button>
+            </div>
+            <div class="quickstart-steps">
+              <div class="qs-step ${hasClient ? "is-done" : ""}">
+                <strong>${hasClient ? "✓ " : "1. "}Add your first client</strong>
+                <span>Create a client record &amp; get their shareable portal link.</span>
+                ${hasClient ? "" : `<button type="button" class="btn-sm-primary" data-modal="new-client" style="align-self:flex-start;">+ Add client</button>`}
+              </div>
+              <div class="qs-step ${hasProject ? "is-done" : ""}">
+                <strong>${hasProject ? "✓ " : "2. "}Start a project</strong>
+                <span>Track milestones, tasks, contracts, and approvals in one place.</span>
+                ${hasProject ? "" : `<button type="button" class="btn-sm-secondary" data-modal="new-project" style="align-self:flex-start;" ${hasClient ? "" : "disabled"}>+ New project</button>`}
+              </div>
+              <div class="qs-step ${hasInvoice ? "is-done" : ""}">
+                <strong>${hasInvoice ? "✓ " : "3. "}Issue an invoice</strong>
+                <span>Bill in INR/USD with UPI, Razorpay Cards, GST &amp; PDF download.</span>
+                ${hasInvoice ? "" : `<button type="button" class="btn-sm-secondary" data-modal="new-invoice" style="align-self:flex-start;" ${hasClient ? "" : "disabled"}>+ Create invoice</button>`}
+              </div>
+            </div>
+          </section>`
+        : "";
 
     const attentionItems = [
       ...reviewQueue.slice(0, 3).map(
@@ -339,6 +409,7 @@
     ].join("");
 
     return `
+      ${quickStartHtml}
       <section class="kpi-grid">
         ${kpis
           .map(
@@ -381,17 +452,18 @@
             : `<div class="panel">
                 <div class="panel-head">
                   <div>
-                    <h2 class="panel-title">Welcome, ${esc(getClient(previewClientId).name)}</h2>
+                    <h2 class="panel-title">Welcome, ${esc(clientWelcomeName)}</h2>
                     <p class="panel-sub">Your live client portal with ${esc(data.settings.studioName)}</p>
                   </div>
                   <span class="status-pill status--completed">Live Portal</span>
                 </div>
                 <p style="font-size:.88rem;line-height:1.65;color:var(--text-secondary);margin:0 0 16px;">
-                  Everything for <strong>${esc(getClient(previewClientId).company)}</strong> lives here — track milestones, preview and approve deliverables in one click, post feedback, and download clean PDF invoices.
+                  ${previewCli && previewCli.name ? `Everything for <strong>${esc(clientCompanyLabel)}</strong> lives here — track milestones, preview and approve deliverables in one click, post feedback, and download clean PDF invoices.` : `No client portal selected yet. Add a client or browse open freelance services &amp; post a job below!`}
                 </p>
                 <div style="display:flex;gap:10px;flex-wrap:wrap;">
                   <button class="btn-sm-primary" data-nav="deliverables">Review deliverables</button>
                   <button class="btn-sm-secondary" data-nav="invoices">View invoices</button>
+                  ${roleMode === "client" ? `<button class="btn-sm-secondary" data-nav="services">Browse services</button>` : ""}
                 </div>
               </div>`
         }
@@ -590,7 +662,7 @@
         </div>
       </div>
 
-      <div class="panel" style="padding:8px 16px;">
+      <div class="panel" style="padding:8px 16px;margin-bottom:20px;">
         <div class="table-wrap">
           <table class="studio-table">
             <thead><tr><th>Invoice</th><th>Client / Project</th><th>Due Date</th><th>Total${data.settings.taxRate ? ` (+${data.settings.taxRate}%)` : ""}</th><th>Status</th><th style="text-align:right">Actions</th></tr></thead>
@@ -622,7 +694,41 @@
                         </tr>`;
                       })
                       .join("")
-                  : `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:32px;">No invoices found.</td></tr>`
+                  : `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:32px;">No invoices yet — create your first invoice above.</td></tr>`
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <div><h2 class="panel-title">Payment History &amp; Transactions</h2><p class="panel-sub">Milestone payments, confirmations, refunds &amp; cancellations</p></div>
+        </div>
+        <div class="table-wrap">
+          <table class="studio-table">
+            <thead><tr><th>Ref</th><th>Type &amp; Method</th><th>Amount</th><th>Status</th><th style="text-align:right">Workflow</th></tr></thead>
+            <tbody>
+              ${
+                (data.workshop && data.workshop.transactions && data.workshop.transactions.length)
+                  ? data.workshop.transactions
+                      .map(
+                        (tx) => `
+                      <tr>
+                        <td><strong>${esc(tx.txRef)}</strong><div style="font-size:.72rem;color:var(--text-muted)">${esc(tx.date)}</div></td>
+                        <td><div>${esc(tx.kind.replace("_", " "))} · ${esc(tx.method)}</div><div style="font-size:.72rem;color:var(--text-muted)">${esc(tx.note)}</div></td>
+                        <td><strong>${money((Number(tx.amountInr) || 0) / 84)}</strong></td>
+                        <td><span class="status-pill ${tx.status === "Completed" ? "status--approved" : tx.status === "Pending" ? "status--pending" : "status--overdue"}">${esc(tx.status)}</span></td>
+                        <td>
+                          <div class="row-actions">
+                            ${tx.status === "Completed" ? `<button class="btn-sm-secondary" data-tx-action="refund:${esc(tx.id)}">Refund</button>` : ""}
+                            ${tx.status === "Pending" ? `<button class="btn-sm-danger" data-tx-action="cancellation:${esc(tx.id)}">Cancel</button>` : ""}
+                          </div>
+                        </td>
+                      </tr>`
+                      )
+                      .join("")
+                  : `<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:24px;">No transactions recorded yet.</td></tr>`
               }
             </tbody>
           </table>
@@ -727,18 +833,18 @@
 
         <div class="panel">
           <div class="panel-head">
-            <div><h2 class="panel-title">Subscription Plan</h2><p class="panel-sub">Current: <strong>${planLabel[st.plan] || st.plan}</strong>${isCloud ? " · Verified Card &amp; UPI Billing" : " · Demo Preview"}</p></div>
+            <div><h2 class="panel-title">Subscription Comparison &amp; Billing</h2><p class="panel-sub">Current: <strong>${planLabel[st.plan] || st.plan}</strong>${isCloud ? " · Verified Card &amp; UPI Billing" : " · Demo Preview"}</p></div>
           </div>
           <div class="plan-pill-row">
             ${[
-              ["starter", "Starter", "Free forever"],
-              ["pro", "Pro Studio", "₹1,599 / $19 mo"],
-              ["agency", "Agency", "₹4,116 / $49 mo"]
+              ["starter", "Starter · Free", "2 clients · PDFs"],
+              ["pro", "Pro · ₹1,599/mo", "Unlimited · Custom logo · UPI"],
+              ["agency", "Agency · ₹4,116/mo", "8 seats · Priority · White-label"]
             ]
               .map(
-                ([id, name, price]) => `
+                ([id, name, desc]) => `
               <button type="button" class="plan-choice ${st.plan === id ? "is-active" : ""}" data-select-plan="${id}">
-                <strong>${name}</strong><span>${price}</span>
+                <strong>${name}</strong><span>${desc}</span>
               </button>`
               )
               .join("")}
@@ -747,14 +853,23 @@
             <span class="status-pill status--blue">UPI · GPay · PhonePe · Paytm</span>
             <span class="status-pill status--completed">Cards · Visa · Mastercard · RuPay</span>
           </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">
+            ${
+              isCloud && st.plan !== "agency"
+                ? `<button type="button" class="btn-sm-primary" data-upgrade-plan="${st.plan === "pro" ? "agency" : "pro"}">Upgrade with Card / UPI →</button>`
+                : ""
+            }
+            <button type="button" class="btn-sm-secondary" id="accountSecurityResetBtn">Send password reset email</button>
+          </div>
           ${
-            isCloud && st.plan !== "agency"
-              ? `<div style="margin-top:14px;">
-                   <button type="button" class="btn-sm-primary" data-upgrade-plan="${st.plan === "pro" ? "agency" : "pro"}">
-                     Upgrade with Card / UPI →
-                   </button>
-                 </div>`
-              : `<p style="font-size:.76rem;color:var(--text-muted);margin:12px 0 0;">${isCloud ? "You're on the top Agency plan." : "Sign in to your cloud studio to pay via live Card / UPI checkout."}</p>`
+            data.workshop && data.workshop.billingHistory && data.workshop.billingHistory.length
+              ? `<div class="section-label">Billing History</div>
+                 ${data.workshop.billingHistory
+                   .map(
+                     (b) => `<div class="action-item" style="margin-bottom:6px;"><div class="action-item-info"><strong>${esc(b.plan.toUpperCase())} (${esc(b.cycle)})</strong><span>${esc(b.date)} · ${esc(b.currency)} ${b.amount}</span></div><span class="status-pill status--approved">${esc(b.status)}</span></div>`
+                   )
+                   .join("")}`
+              : ""
           }
         </div>
 
@@ -785,36 +900,86 @@
      Shell Renderer
      ====================================================================== */
 
+  function workshopCtx() {
+    return {
+      data, session, isCloud, roleMode, searchQuery,
+      esc, uid, money, initials, safeUrl, saveData, renderShell,
+      showModal, closeModal, toast,
+      setActivePage: (page) => { activePage = page; renderShell(); }
+    };
+  }
+
+  function isAdminAccess() {
+    const email = String((session && session.email) || "").toLowerCase();
+    const profRole = data && data.workshop && data.workshop.profile && data.workshop.profile.role;
+    return email === "akshay80775@gmail.com" || profRole === "admin";
+  }
+
   function renderShell() {
     const el = root();
     if (!el || !session) return;
+    ensureSettings(data);
     applyBranding();
 
+    const ctx = workshopCtx();
+    const ws = window.VelaWorkshop;
     const pendingReviews = scopedDeliverables().filter((d) => d.status === "Pending Review").length;
     const unpaidCount = scopedInvoices().filter((i) => i.status === "Overdue" || i.status === "Pending").length;
+    const unreadDm = ws ? ws.unreadMessageCount(ctx) : 0;
+    const isAdmin = isAdminAccess();
 
-    const navItems = [
-      { id: "overview", label: "Overview", icon: ICONS.overview },
-      { id: "projects", label: "Projects", icon: ICONS.projects },
-      { id: "deliverables", label: "Deliverables", icon: ICONS.deliverables, badge: pendingReviews || null },
-      { id: "invoices", label: "Invoices", icon: ICONS.invoices, badge: unpaidCount || null, danger: scopedInvoices().some((i) => i.status === "Overdue") },
-      ...(roleMode === "freelancer"
-        ? [
-            { id: "clients", label: "Clients", icon: ICONS.clients },
-            { id: "settings", label: "Settings", icon: ICONS.settings }
-          ]
-        : [])
+    const navGroups = [
+      {
+        label: "Workspace",
+        items: [
+          { id: "overview", label: "Overview", icon: ICONS.overview },
+          { id: "projects", label: "Projects & Tasks", icon: ICONS.projects },
+          { id: "deliverables", label: "Deliverables", icon: ICONS.deliverables, badge: pendingReviews || null },
+          { id: "invoices", label: "Invoices & Billing", icon: ICONS.invoices, badge: unpaidCount || null, danger: scopedInvoices().some((i) => i.status === "Overdue") },
+          ...(roleMode === "freelancer" ? [{ id: "clients", label: "Clients", icon: ICONS.clients }] : [])
+        ]
+      },
+      ...(publicPortalSlug
+        ? []
+        : [
+            {
+              label: "Marketplace",
+              items: [
+                { id: "jobs", label: "Find Work (Jobs)", icon: ICONS.search },
+                { id: "proposals", label: "Proposals", icon: ICONS.deliverables },
+                { id: "services", label: "Talent & Services", icon: ICONS.clients },
+                { id: "messages", label: "Messages", icon: ICONS.bell, badge: unreadDm || null }
+              ]
+            },
+            {
+              label: "Account",
+              items: [
+                { id: "profile", label: "Profile & Safety", icon: ICONS.clients },
+                ...(roleMode === "freelancer" ? [{ id: "settings", label: "Settings & Plans", icon: ICONS.settings }] : []),
+                { id: "support", label: "Help & Support", icon: ICONS.overview },
+                ...(isAdmin ? [{ id: "admin", label: "Admin Dashboard", icon: ICONS.settings }] : [])
+              ]
+            }
+          ])
     ];
 
     if (roleMode === "client" && (activePage === "clients" || activePage === "settings")) activePage = "overview";
+    if (activePage === "admin" && !isAdmin) activePage = "overview";
 
     const titles = {
-      overview: ["Overview", roleMode === "client" ? "Client Portal View" : "Your studio at a glance"],
-      projects: ["Projects", "Milestones, timelines & client threads"],
+      overview: ["Overview", roleMode === "client" ? "Client Portal View" : "Your workshop at a glance"],
+      projects: ["Projects, Tasks & Contracts", "Milestones, tasks, signed agreements & threads"],
       deliverables: ["Deliverables", "Uploads, previews & one-click approvals"],
-      invoices: ["Invoices & Payments", "Tax-ready billing, payment links & PDFs"],
+      invoices: ["Invoices & Payments", "INR billing, payment history, refunds & PDFs"],
       clients: ["Clients", "Manage branded client portals & links"],
-      settings: ["Settings & Branding", "Customize logo, colors, taxes, UPI & backups"]
+      jobs: ["Job Marketplace", "Find hourly & fixed work, bookmark, and apply"],
+      proposals: ["Proposals & Bids", "Cover letters, negotiations & offer approvals"],
+      services: ["Talent & Service Packages", "Search verified freelancers, packages & add-ons"],
+      messages: ["Messages", "Real-time 1-to-1 chat & file sharing"],
+      profile: ["Profile, Reviews & Trust", "Portfolio gallery, ratings & safety center"],
+      settings: ["Settings & Subscriptions", "Branding, UPI, Razorpay checkout, security & backups"],
+      support: ["Help & Support", "FAQs, help centre & technical issue reporting"],
+      admin: ["Admin Dashboard", "Platform analytics, users, disputes & transactions"]
     };
 
     let bodyHtml = "";
@@ -824,9 +989,17 @@
     else if (activePage === "invoices") bodyHtml = renderInvoices();
     else if (activePage === "clients") bodyHtml = renderClients();
     else if (activePage === "settings") bodyHtml = renderSettings();
+    else if (activePage === "jobs" && ws) bodyHtml = ws.renderJobs(ctx);
+    else if (activePage === "proposals" && ws) bodyHtml = ws.renderProposals(ctx);
+    else if (activePage === "services" && ws) bodyHtml = ws.renderTalentAndServices(ctx);
+    else if (activePage === "messages" && ws) bodyHtml = ws.renderMessages(ctx);
+    else if (activePage === "profile" && ws) bodyHtml = ws.renderProfileHub(ctx);
+    else if (activePage === "support" && ws) bodyHtml = ws.renderSupport(ctx);
+    else if (activePage === "admin" && ws) bodyHtml = ws.renderAdmin(ctx);
 
     const theme = window.VelaUI ? window.VelaUI.getTheme() : "dark";
-    const previewClient = getClient(previewClientId);
+    const previewClient = previewClientId ? getClient(previewClientId) : null;
+    const clientBannerLabel = previewClient && previewClient.name ? previewClient.company : data.settings.studioName;
 
     el.innerHTML = `
       <div class="sidebar-scrim" data-close-nav></div>
@@ -849,14 +1022,20 @@
         }
 
         <nav class="studio-nav">
-          ${navItems
+          ${navGroups
             .map(
-              (n) => `
-            <button class="nav-item ${activePage === n.id ? "is-active" : ""}" data-nav="${n.id}">
-              ${n.icon}
-              <span>${n.label}</span>
-              ${n.badge ? `<span class="nav-badge ${n.danger ? "nav-badge--danger" : ""}">${n.badge}</span>` : ""}
-            </button>`
+              (g) => `
+            <div class="nav-group-label">${g.label}</div>
+            ${g.items
+              .map(
+                (n) => `
+              <button class="nav-item ${activePage === n.id ? "is-active" : ""}" data-nav="${n.id}">
+                ${n.icon}
+                <span>${n.label}</span>
+                ${n.badge ? `<span class="nav-badge ${n.danger ? "nav-badge--danger" : ""}">${n.badge}</span>` : ""}
+              </button>`
+              )
+              .join("")}`
             )
             .join("")}
         </nav>
@@ -887,12 +1066,16 @@
             ? `<div class="client-banner">
                 <div class="client-banner-left">
                   <span class="client-banner-dot"></span>
-                  <strong>Client Preview Mode:</strong>
-                  <select class="client-select" id="previewClientSelect" aria-label="Select client to preview">
-                    ${data.clients.map((c) => `<option value="${esc(c.id)}" ${c.id === previewClientId ? "selected" : ""}>${esc(c.company)} (${esc(c.name)})</option>`).join("")}
-                  </select>
+                  <strong>Client Mode:</strong>
+                  ${
+                    data.clients.length
+                      ? `<select class="client-select" id="previewClientSelect" aria-label="Select client to preview">
+                           ${data.clients.map((c) => `<option value="${esc(c.id)}" ${c.id === previewClientId ? "selected" : ""}>${esc(c.company)} (${esc(c.name)})</option>`).join("")}
+                         </select>`
+                      : `<span>Browsing as Client (${esc(session.name)})</span>`
+                  }
                 </div>
-                <button class="btn-sm-secondary" data-role="freelancer">Exit preview</button>
+                <button class="btn-sm-secondary" data-role="freelancer">Switch to Freelancer</button>
               </div>`
             : ""
         }
@@ -901,17 +1084,18 @@
           <div class="header-left">
             <button class="mobile-menu-btn" data-open-nav aria-label="Open menu">${ICONS.menu}</button>
             <div>
-              <h1 class="page-title">${titles[activePage][0]}</h1>
-              <p class="page-subtitle">${roleMode === "client" ? `Viewing as ${esc(previewClient.company)}` : titles[activePage][1]}</p>
+              <h1 class="page-title">${(titles[activePage] || titles.overview)[0]}</h1>
+              <p class="page-subtitle">${roleMode === "client" ? `Viewing as ${esc(clientBannerLabel)}` : (titles[activePage] || titles.overview)[1]}</p>
             </div>
           </div>
 
           <div class="header-right">
             ${
-              activePage !== "settings"
-                ? `<div class="search-box">${ICONS.search}<input id="studioSearch" type="search" placeholder="Search workspace…" value="${esc(searchQuery)}" aria-label="Search workspace" /></div>`
+              activePage !== "settings" && activePage !== "support" && activePage !== "admin"
+                ? `<div class="search-box">${ICONS.search}<input id="studioSearch" type="search" placeholder="Search platform…" value="${esc(searchQuery)}" aria-label="Search platform" /></div>`
                 : ""
             }
+            ${ws && !publicPortalSlug ? ws.renderNotificationBell(ctx) : ""}
             <select class="currency-select" id="currencySelect" aria-label="Currency">
               ${Object.entries(data.exchangeRates).map(([code, info]) => `<option value="${code}" ${data.currency === code ? "selected" : ""}>${info.label}</option>`).join("")}
             </select>
@@ -920,7 +1104,9 @@
                 ? activePage === "settings"
                   ? `<button class="btn-sm-secondary" data-back-landing>View pricing</button>`
                   : `<button class="btn-sm-primary" data-modal="${activePage === "invoices" ? "new-invoice" : activePage === "clients" ? "new-client" : activePage === "deliverables" ? "new-deliverable" : "new-project"}">${ICONS.plus} ${activePage === "invoices" ? "Invoice" : activePage === "clients" ? "Client" : activePage === "deliverables" ? "Upload" : "New project"}</button>`
-                : `<button class="btn-sm-secondary" data-copy-portal="${esc(previewClientId)}">${ICONS.link} Share link</button>`
+                : previewClientId
+                ? `<button class="btn-sm-secondary" data-copy-portal="${esc(previewClientId)}">${ICONS.link} Share link</button>`
+                : `<button class="btn-sm-primary" data-ws-modal="post-job">+ Post a job</button>`
             }
           </div>
         </header>
@@ -930,6 +1116,7 @@
     `;
 
     bindDynamicControls();
+    if (ws) ws.bindDynamic(ctx);
   }
 
   function bindDynamicControls() {
@@ -1056,6 +1243,16 @@
           toast("Cloud keys cleared — back in Local Mode.", "info");
         }
         renderShell();
+      });
+    }
+
+    const secReset = document.getElementById("accountSecurityResetBtn");
+    if (secReset) {
+      secReset.addEventListener("click", async () => {
+        if (!isCloud || !window.VelaCloud) { toast("Password reset sends a real email when signed into cloud mode.", "info"); return; }
+        const { error } = await window.VelaCloud.resetPassword(session.email);
+        if (error) toast(error.message || "Rate limit reached — try again shortly.", "error");
+        else toast(`Password reset link sent to ${session.email}`, "success");
       });
     }
 
@@ -1331,6 +1528,9 @@
     const pct = projectProgress(p);
     const linkedDel = data.deliverables.filter((d) => d.projectId === p.id);
 
+    const pTasks = (data.workshop && data.workshop.tasks ? data.workshop.tasks : []).filter((t) => t.projectId === p.id);
+    const pContracts = (data.workshop && data.workshop.contracts ? data.workshop.contracts : []).filter((ct) => ct.projectId === p.id);
+
     showModal(
       `
       <div class="modal-head">
@@ -1351,6 +1551,45 @@
       <div>
         ${p.milestones.map((m) => `<label class="milestone-item ${m.done ? "is-done" : ""}"><input type="checkbox" ${m.done ? "checked" : ""} data-toggle-milestone="${esc(p.id)}:${esc(m.id)}" ${roleMode === "client" ? "disabled" : ""} /><span>${esc(m.title)}</span></label>`).join("")}
       </div>
+
+      <div class="section-label">Tasks (${pTasks.length})</div>
+      <div>
+        ${pTasks.map((tk) => `
+          <div class="task-row">
+            <div><strong>${esc(tk.title)}</strong> <span style="font-size:.72rem;color:var(--text-muted)">(${esc(tk.priority)})</span></div>
+            <select class="task-status-select" data-task-status="${esc(p.id)}:${esc(tk.id)}">
+              <option ${tk.status === "Todo" ? "selected" : ""}>Todo</option>
+              <option ${tk.status === "Doing" ? "selected" : ""}>Doing</option>
+              <option ${tk.status === "Done" ? "selected" : ""}>Done</option>
+            </select>
+          </div>`).join("") || `<div style="font-size:.78rem;color:var(--text-muted);margin-bottom:6px;">No tasks added yet.</div>`}
+        ${
+          roleMode === "freelancer"
+            ? `<form id="addTaskForm" style="display:flex;gap:6px;margin-top:6px;">
+                 <input class="modal-input" name="title" placeholder="New task…" style="height:34px;padding:0 10px;" required />
+                 <button type="submit" class="btn-sm-secondary">Add task</button>
+               </form>`
+            : ""
+        }
+      </div>
+
+      <div class="section-label">Contracts &amp; Agreements (${pContracts.length})</div>
+      <div>
+        ${pContracts.map((ct) => `
+          <div class="action-item" style="margin-bottom:6px;">
+            <div class="action-item-info">
+              <strong>${esc(ct.title)}</strong>
+              <span>${esc(ct.terms)}</span>
+            </div>
+            ${ct.signedByClient ? `<span class="status-pill status--approved">Signed ${esc(ct.signedAt)}</span>` : `<button class="btn-sm-success" data-sign-contract="${esc(p.id)}:${esc(ct.id)}">Sign agreement</button>`}
+          </div>`).join("") || `<div style="font-size:.78rem;color:var(--text-muted);margin-bottom:6px;">No agreement attached yet.</div>`}
+        ${
+          roleMode === "freelancer"
+            ? `<button type="button" class="btn-sm-secondary" id="newContractQuickBtn" style="margin-top:6px;">+ Create agreement</button>`
+            : ""
+        }
+      </div>
+
       ${
         linkedDel.length
           ? `<div class="section-label">Deliverables</div>
@@ -1372,11 +1611,44 @@
         ${p.messages.map((m) => `<div class="chat-bubble chat-bubble--${m.author === "freelancer" ? "freelancer" : "client"}"><div class="chat-meta"><span>${esc(m.sender)}</span><span>${esc(m.time)}</span></div><div>${esc(m.text)}</div></div>`).join("")}
       </div>
       <form class="chat-compose" id="chatForm">
-        <input class="modal-input" name="message" placeholder="${roleMode === "client" ? "Send feedback to studio…" : "Write an update for the client…"}" required />
+        <input class="modal-input" name="message" placeholder="${roleMode === "client" ? "Send feedback to workshop…" : "Write an update for the client…"}" required />
         <button class="btn-sm-primary" type="submit">Send</button>
       </form>`,
       true
     );
+
+    const addTaskForm = document.getElementById("addTaskForm");
+    if (addTaskForm) {
+      addTaskForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const title = e.target.title.value.trim();
+        if (!title) return;
+        const tk = { id: uid("tsk"), projectId: p.id, title, assignee: session.name, priority: "Medium", dueDate: p.dueDate || "", status: "Todo" };
+        if (isCloud && window.VelaCloud) {
+          const created = await window.VelaCloud.createTask(tk);
+          if (created) tk.id = created.id;
+        }
+        (data.workshop.tasks ||= []).unshift(tk);
+        saveData();
+        openProjectDrawer(p.id);
+        toast("Task added!", "success");
+      });
+    }
+
+    const ncBtn = document.getElementById("newContractQuickBtn");
+    if (ncBtn) {
+      ncBtn.addEventListener("click", async () => {
+        const ct = { id: uid("ctr"), projectId: p.id, title: `${p.title} — Service Agreement`, terms: "Scope, milestones, and payment terms agreed upon by studio and client.", amountInr: Math.round((p.budgetUsd || 0) * 84), signedByFreelancer: true, signedByClient: false, signedAt: "" };
+        if (isCloud && window.VelaCloud) {
+          const created = await window.VelaCloud.createContract(ct);
+          if (created) ct.id = created.id;
+        }
+        (data.workshop.contracts ||= []).unshift(ct);
+        saveData();
+        openProjectDrawer(p.id);
+        toast("Agreement added to project!", "success");
+      });
+    }
 
     document.getElementById("chatForm").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -1738,11 +2010,46 @@
     if (eventsBound) return;
     eventsBound = true;
 
-    document.addEventListener("click", (e) => {
+    document.addEventListener("click", async (e) => {
       const target = e.target;
 
       if (target.closest("[data-close-modal]") || target.hasAttribute("data-modal-backdrop")) {
         closeModal();
+        return;
+      }
+
+      if (window.VelaWorkshop && !target.closest("#wsNotifToggle") && !target.closest(".notif-popover")) {
+        // Close notification popover when clicking outside
+      }
+
+      if (window.VelaWorkshop && data && data.workshop) {
+        const handled = await window.VelaWorkshop.handleClick(target, workshopCtx());
+        if (handled) return;
+      }
+
+      const txBtn = target.closest("[data-tx-action]");
+      if (txBtn) {
+        const [kind, txId] = txBtn.dataset.txAction.split(":");
+        const tx = (data.workshop.transactions || []).find((x) => x.id === txId);
+        if (tx) {
+          tx.status = kind === "refund" ? "Refunded" : "Cancelled";
+          tx.note = `${kind === "refund" ? "Refund issued" : "Cancelled"} on ${new Date().toISOString().slice(0, 10)}`;
+          if (isCloud && window.VelaCloud) await window.VelaCloud.requestRefundOrCancel(tx.id, kind, tx.note);
+          saveData(); renderShell(); toast(`Transaction ${tx.status.toLowerCase()}.`, "info");
+        }
+        return;
+      }
+
+      const signBtn = target.closest("[data-sign-contract]");
+      if (signBtn) {
+        const [pId, ctId] = signBtn.dataset.signContract.split(":");
+        const ct = (data.workshop.contracts || []).find((x) => x.id === ctId);
+        if (ct) {
+          ct.signedByClient = true;
+          ct.signedAt = new Date().toISOString().slice(0, 10);
+          if (isCloud && window.VelaCloud) await window.VelaCloud.signContract(ct.id);
+          saveData(); openProjectDrawer(pId); toast("Agreement signed!", "success");
+        }
         return;
       }
 
@@ -1912,10 +2219,17 @@
         const inv = data.invoices.find((i) => i.id === payBtn.dataset.payInv);
         if (inv) {
           inv.status = "Paid";
+          const paidInr = Math.round(invoiceGrandTotalUsd(inv) * 84);
+          (data.workshop.transactions ||= []).unshift({
+            id: uid("tx"), txRef: `PAY_${Date.now().toString(36).toUpperCase()}`, invoiceId: inv.id,
+            kind: "invoice_payment", method: "UPI / Card", amountInr: paidInr,
+            status: "Completed", date: new Date().toISOString().slice(0, 10), note: `${inv.number} confirmed`
+          });
           logActivity(`${inv.number} marked Paid (${money(invoiceGrandTotalUsd(inv))})`, "success");
+          recalcMonthlyRevenue();
           saveData();
           if (isCloud && window.VelaCloud) {
-            window.VelaCloud.markInvoicePaid(inv.id);
+            window.VelaCloud.markInvoicePaid(inv.id, paidInr, "UPI / Card", `${inv.number} confirmed`);
             window.VelaCloud.logActivity(`${inv.number} marked Paid (${money(invoiceGrandTotalUsd(inv))})`, "success");
           }
           closeModal();
@@ -1938,7 +2252,19 @@
       if (cpDel) { copyLink("deliverable", `deliverable/${cpDel.dataset.copyDel}`); return; }
     });
 
-    document.addEventListener("change", (e) => {
+    document.addEventListener("change", async (e) => {
+      const tkSel = e.target.closest("[data-task-status]");
+      if (tkSel) {
+        const [pId, tId] = tkSel.dataset.taskStatus.split(":");
+        const tk = (data.workshop.tasks || []).find((x) => x.id === tId);
+        if (tk) {
+          tk.status = tkSel.value;
+          if (isCloud && window.VelaCloud) await window.VelaCloud.updateTaskStatus(tId, tk.status);
+          saveData();
+          toast(`Task moved to ${tk.status}`, "info");
+        }
+        return;
+      }
       const m = e.target.closest("[data-toggle-milestone]");
       if (m) {
         const [pId, mId] = m.dataset.toggleMilestone.split(":");
@@ -1998,10 +2324,27 @@
     }
 
     if (!data) data = loadData();
+    ensureSettings(data);
     previewClientId = data.clients[0] ? data.clients[0].id : null;
     roleMode = "freelancer";
     activePage = "overview";
     bindEvents();
+
+    if (isCloud && window.VelaCloud && window.VelaCloud.subscribeRealtime) {
+      window.VelaCloud.subscribeRealtime((kind, row) => {
+        if (kind === "notification" && row) {
+          data.workshop.notifications.unshift({
+            id: row.id, kind: row.kind, title: row.title, body: row.body,
+            linkTab: row.link_tab || "overview", isRead: false, time: "Just now"
+          });
+          renderShell();
+          toast(row.title, "info");
+        } else if (kind === "message" && row) {
+          toast(`New message from ${row.sender_name}`, "info");
+          renderShell();
+        }
+      });
+    }
 
     if (landingEl()) landingEl().hidden = true;
     authShell().hidden = true;
@@ -2020,7 +2363,7 @@
     publicPortalSlug = slug;
     isCloud = true;
     data = {
-      currency: payload.currency || "USD",
+      currency: payload.currency || "INR",
       exchangeRates: window.VELA_SEED_DATA.exchangeRates,
       settings: payload.settings,
       monthlyRevenueUsd: [],
@@ -2028,7 +2371,8 @@
       projects: payload.projects || [],
       deliverables: payload.deliverables || [],
       invoices: payload.invoices || [],
-      activity: []
+      activity: [],
+      workshop: clone(window.WORKSHOP_SEED || {})
     };
     session = {
       name: payload.client.name,

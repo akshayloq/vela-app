@@ -1,0 +1,398 @@
+/* ==========================================================================
+   Akshay Kumar's Workshop (Vela Workshop) — Marketplace, Chat, Trust & Admin UI
+   ========================================================================== */
+
+.nav-group-label {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  padding: 12px 11px 5px;
+}
+
+.nav-group-label:first-child {
+  padding-top: 2px;
+}
+
+.studio-nav {
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.nav-item {
+  height: 36px;
+  font-size: 0.84rem;
+}
+
+/* Top Notification Bell */
+.notif-wrap {
+  position: relative;
+}
+
+.notif-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-primary);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  position: relative;
+  transition: background-color 0.18s var(--ease-out), border-color 0.18s var(--ease-out);
+}
+
+.notif-btn:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+}
+
+.notif-count {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--accent-coral);
+  color: #fff;
+  font-size: 0.65rem;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+
+.notif-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(360px, 90vw);
+  max-height: 420px;
+  overflow-y: auto;
+  border-radius: 16px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 24px 60px -16px rgba(0, 0, 0, 0.65);
+  padding: 14px;
+  z-index: 45;
+}
+
+.notif-item {
+  padding: 10px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  margin-bottom: 8px;
+  cursor: pointer;
+  font-size: 0.81rem;
+  transition: border-color 0.16s var(--ease-out);
+}
+
+.notif-item.is-unread {
+  border-color: rgba(245, 185, 113, 0.42);
+  background: rgba(245, 185, 113, 0.08);
+}
+
+.notif-item strong {
+  display: block;
+  font-size: 0.82rem;
+  margin-bottom: 2px;
+}
+
+.notif-item span {
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+}
+
+/* Skill & Tag Pills */
+.tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.skill-tag {
+  font-size: 0.71rem;
+  font-weight: 500;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--surface-hover);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+}
+
+.verified-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(45, 212, 167, 0.14);
+  color: var(--accent-success);
+  border: 1px solid rgba(45, 212, 167, 0.3);
+}
+
+[data-theme="light"] .verified-chip {
+  color: #047857;
+}
+
+/* Star Ratings */
+.stars {
+  color: #f5b971;
+  font-size: 0.84rem;
+  letter-spacing: 1px;
+}
+
+.star-picker {
+  display: flex;
+  gap: 6px;
+}
+
+.star-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.star-btn.is-lit {
+  color: #f5b971;
+  border-color: rgba(245, 185, 113, 0.45);
+  background: rgba(245, 185, 113, 0.12);
+}
+
+/* Service Packages Tier Strip */
+.tier-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tier-box {
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  text-align: left;
+  cursor: pointer;
+  color: var(--text-primary);
+  transition: border-color 0.16s var(--ease-out), background-color 0.16s var(--ease-out);
+}
+
+.tier-box.is-selected {
+  border-color: var(--border-focus);
+  background: rgba(245, 185, 113, 0.1);
+}
+
+.tier-box span {
+  display: block;
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+
+.tier-box strong {
+  display: block;
+  font-size: 0.9rem;
+  margin: 2px 0;
+}
+
+.tier-box small {
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+}
+
+/* 1-to-1 Messaging Split Layout */
+.msg-layout {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: 16px;
+  min-height: 540px;
+}
+
+.msg-threads {
+  border-radius: 16px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+}
+
+.msg-thread-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  width: 100%;
+}
+
+.msg-thread-btn:hover {
+  background: var(--surface);
+}
+
+.msg-thread-btn.is-active {
+  background: var(--surface-active);
+  border-color: var(--border-strong);
+}
+
+.msg-window {
+  border-radius: 16px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.msg-win-head {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.msg-win-body {
+  flex: 1;
+  padding: 18px;
+  overflow-y: auto;
+  max-height: 390px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.msg-win-foot {
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+/* Task Kanban Pills inside Projects */
+.task-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  margin-bottom: 6px;
+  font-size: 0.82rem;
+}
+
+.task-status-select {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: 0.74rem;
+}
+
+/* Two-col & Sub-tab strips */
+.subtabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.subtab {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 0.81rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.subtab.is-active {
+  background: var(--cta-bg);
+  border-color: var(--cta-bg);
+  color: var(--cta-text);
+  font-weight: 600;
+}
+
+.portfolio-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.portfolio-tile {
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.portfolio-thumb {
+  height: 124px;
+  background: radial-gradient(circle at 80% 25%, rgba(245, 185, 113, 0.3), transparent 60%), var(--bg);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.portfolio-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.bookmark-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.bookmark-btn.is-saved {
+  color: var(--accent-amber);
+  border-color: rgba(245, 185, 113, 0.45);
+  background: rgba(245, 185, 113, 0.12);
+}
+
+@media (max-width: 860px) {
+  .msg-layout {
+    grid-template-columns: 1fr;
+  }
+  .tier-grid {
+    grid-template-columns: 1fr;
+  }
+}

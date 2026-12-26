@@ -3,10 +3,10 @@
  * Loaded on first visit and persisted in localStorage so every change saves locally.
  */
 window.VELA_SEED_DATA = {
-  currency: "USD",
+  currency: "INR",
   settings: {
     studioName: "Vela Workshop",
-    tagline: "Client Portal",
+    tagline: "Akshay Kumar's Workshop",
     accentHex: "#f5b971",
     logoDataUrl: "",
     businessAddress: "Indiranagar, Bengaluru · Remote Worldwide",
@@ -18,8 +18,8 @@ window.VELA_SEED_DATA = {
     supabaseAnonKey: ""
   },
   exchangeRates: {
-    USD: { symbol: "$", rate: 1, locale: "en-US", label: "USD $" },
     INR: { symbol: "₹", rate: 84, locale: "en-IN", label: "INR ₹" },
+    USD: { symbol: "$", rate: 1, locale: "en-US", label: "USD $" },
     EUR: { symbol: "€", rate: 0.92, locale: "de-DE", label: "EUR €" }
   },
   monthlyRevenueUsd: [
