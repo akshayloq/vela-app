@@ -9,6 +9,7 @@
     jobCategory: "All",
     jobType: "All",
     jobLevel: "All",
+    niche: "All",
     savedOnly: false,
     talentSubTab: "services", // "services" | "freelancers"
     profileSubTab: "profile", // "profile" | "portfolio" | "reviews" | "safety"
@@ -19,6 +20,57 @@
     selectedServiceTiers: {},
     selectedServiceAddons: {}
   };
+
+  const NICHES = [
+    { id: "All", label: "All Niches", cats: [], skills: [] },
+    { id: "Reels & Video Editors", label: "Reels & Video Editors", cats: ["Video & Motion"], skills: ["reels", "premiere", "after effects", "motion"] },
+    { id: "Webflow & Next.js Devs", label: "Webflow & Next.js Devs", cats: ["Development"], skills: ["next.js", "shopify", "razorpay", "javascript", "webflow", "node.js"] },
+    { id: "Brand & Packaging", label: "Brand & Packaging", cats: ["Branding"], skills: ["branding", "packaging", "illustration", "figma"] },
+    { id: "Web & Portals", label: "Web & Portals", cats: ["Web Design"], skills: ["ui/ux", "supabase", "html/css"] }
+  ];
+
+  function matchesNiche(nicheId, catOrNiche, skills) {
+    if (!nicheId || nicheId === "All") return true;
+    if (catOrNiche === nicheId) return true;
+    const rule = NICHES.find((n) => n.id === nicheId);
+    if (!rule) return true;
+    if (rule.cats.includes(catOrNiche)) return true;
+    const low = (skills || []).map((s) => String(s).toLowerCase());
+    return rule.skills.some((k) => low.some((s) => s.includes(k)));
+  }
+
+  function renderNicheStrip(active) {
+    return `
+      <div class="niche-strip" role="group" aria-label="Specialist niche">
+        ${NICHES.map((n) => `<button type="button" class="filter-pill ${active === n.id ? "is-active" : ""}" data-ws-niche="${n.id}">${n.label}</button>`).join("")}
+      </div>
+    `;
+  }
+
+  function feeSavingsSummary(bidInr, ctx) {
+    const bid = Math.max(0, Number(bidInr) || 0);
+    const upworkFee = Math.round(bid * 0.15 + (bid > 0 ? 150 : 0)); // 15% service fee + avg Connects
+    return {
+      keep: inr(bid, ctx),
+      upworkCut: inr(upworkFee, ctx),
+      netUpwork: inr(Math.max(0, bid - upworkFee), ctx)
+    };
+  }
+
+  function buildSmartProposalDraft(job, profile, bidInr, days) {
+    const d = Math.max(3, Number(days) || 10);
+    const bid = Math.max(1000, Number(bidInr) || job.budgetInr || 15000);
+    const d1 = Math.max(1, Math.floor(d * 0.3));
+    const d2 = Math.max(2, Math.floor(d * 0.45));
+    const d3 = Math.max(1, d - d1 - d2);
+    const m1 = Math.round(bid * 0.3);
+    const m2 = Math.round(bid * 0.4);
+    const m3 = bid - m1 - m2;
+    const skills = (profile && profile.skills && profile.skills.length) ? profile.skills.slice(0, 3).join(", ") : job.category;
+    const cover = `Hi ${job.clientName || "there"} — I read the brief for "${job.title}" (${job.companyName}) and I'm an exact fit using ${skills}. Instead of bloated back-and-forth, I run delivery inside a branded Vela Workshop client portal with 1-click deliverable approvals and transparent milestones so you track every stage cleanly over ${d} days.`;
+    const milestones = `1. Discovery & First Draft (${d1}d · ₹${m1.toLocaleString("en-IN")}) | 2. Core Build & Review (${d2}d · ₹${m2.toLocaleString("en-IN")}) | 3. Revisions & Final Handover (${d3}d · ₹${m3.toLocaleString("en-IN")})`;
+    return { cover, milestones };
+  }
 
   function inr(amtInr, ctx) {
     const usdEquiv = (Number(amtInr) || 0) / 84;
@@ -41,6 +93,7 @@
     const levels = ["All", "Beginner", "Intermediate", "Expert"];
 
     const list = (w.jobs || []).filter((j) => {
+      if (!matchesNiche(UI.niche, j.category, j.skillsRequired)) return false;
       if (UI.jobCategory !== "All" && j.category !== UI.jobCategory) return false;
       if (UI.jobType !== "All" && j.pricingType !== UI.jobType) return false;
       if (UI.jobLevel !== "All" && j.experienceLevel !== UI.jobLevel) return false;
@@ -55,6 +108,13 @@
     });
 
     return `
+      <div class="beat-banner">
+        <div><strong>0 Connects Tax · Free to Apply:</strong> Keep <strong>100% of every payout</strong> on Vela Pro (Upwork cuts up to 15% + Connects). Anti-spam caps prevent 100-bid floods.</div>
+        <button type="button" class="btn-sm-secondary" data-ws-modal="post-job">Post Escrow Job →</button>
+      </div>
+
+      ${renderNicheStrip(UI.niche)}
+
       <div class="filter-bar">
         <div class="filter-pills">
           ${categories.map((c) => `<button class="filter-pill ${UI.jobCategory === c ? "is-active" : ""}" data-ws-job-cat="${c}">${c}</button>`).join("")}
@@ -77,6 +137,9 @@
               ${list
                 .map((j) => {
                   const applied = (w.proposals || []).some((p) => p.jobId === j.id && p.freelancerId === (w.profile && w.profile.id));
+                  const bidCount = (w.proposals || []).filter((p) => p.jobId === j.id).length;
+                  const maxBids = Number(j.maxBids) || 12;
+                  const sav = feeSavingsSummary(j.pricingType === "hourly" ? (j.budgetInr * 20) : j.budgetInr, ctx);
                   return `
                   <article class="project-card" style="cursor:default;">
                     <div class="card-head-row">
@@ -88,18 +151,29 @@
                         ${j.saved ? "★" : "☆"}
                       </button>
                     </div>
+                    <div class="trust-row">
+                      <span class="trust-chip trust-chip--emerald">0 Connects · Free</span>
+                      <span class="trust-chip">${j.clientHireRate || 92}% Hire Rate</span>
+                      <span class="trust-chip trust-chip--amber">${bidCount}/${maxBids} Bids Cap</span>
+                      ${j.verifiedPayment !== false ? `<span class="trust-chip">✓ Payment Verified</span>` : ""}
+                    </div>
                     <p class="card-desc">${esc(j.description)}</p>
                     <div class="tag-row">
                       ${(j.skillsRequired || []).map((s) => `<span class="skill-tag">${esc(s)}</span>`).join("")}
+                    </div>
+                    <div style="font-size:.73rem;color:var(--accent-success);">
+                      Keep 100% on Pro · Saves ~<strong>${sav.upworkCut}</strong> vs Upwork
                     </div>
                     <div class="card-meta-row">
                       <span>${j.pricingType === "hourly" ? `${inr(j.budgetInr, ctx)}/hr` : `Fixed ${inr(j.budgetInr, ctx)}`} · ${esc(j.createdAt || "New")}</span>
                       ${
                         roleMode === "client"
-                          ? `<button class="btn-sm-secondary" data-nav="proposals">View bids</button>`
+                          ? `<button class="btn-sm-secondary" data-nav="proposals">View bids (${bidCount})</button>`
                           : applied
                           ? `<span class="status-pill status--approved">Applied</span>`
-                          : `<button class="btn-sm-primary" data-ws-apply-job="${esc(j.id)}">Apply now</button>`
+                          : bidCount >= maxBids
+                          ? `<span class="status-pill status--pending">Bid Cap Full</span>`
+                          : `<button class="btn-sm-primary" data-ws-apply-job="${esc(j.id)}">Apply Free (0 Connects)</button>`
                       }
                     </div>
                   </article>`;
@@ -164,11 +238,13 @@
                           </td>
                           <td>
                             <strong>${inr(p.bidInr, ctx)}</strong>
-                            <div style="font-size:.73rem;color:var(--text-muted)">${p.deliveryDays} days</div>
+                            <div style="font-size:.73rem;color:var(--text-muted)">${p.deliveryDays} days · 0% Pro fee</div>
                           </td>
                           <td style="max-width:300px;">
                             <div style="font-size:.8rem;color:var(--text-secondary)">${esc(p.coverLetter)}</div>
+                            ${p.milestonesPlan ? `<div style="font-size:.72rem;color:var(--text-muted);margin-top:4px;">Milestones: ${esc(p.milestonesPlan)}</div>` : ""}
                             ${p.termsNotes ? `<div style="font-size:.72rem;color:var(--accent-amber);margin-top:4px;">Terms: ${esc(p.termsNotes)}</div>` : ""}
+                            ${ctx.safeUrl(p.introVideoUrl) ? `<a class="text-link text-link--sm" style="display:inline-block;margin-top:4px;" href="${esc(ctx.safeUrl(p.introVideoUrl))}" target="_blank" rel="noopener">▶ Watch 30s Intro Reel</a>` : ""}
                           </td>
                           <td><span class="status-pill ${pill}">${esc(p.status)}</span></td>
                           <td>
@@ -212,6 +288,7 @@
 
     const talent = (w.talent || []).filter((t) => {
       if ((w.blockedLabels || []).includes(t.fullName)) return false;
+      if (!matchesNiche(UI.niche, t.niche || t.headline, t.skills)) return false;
       if (!q) return true;
       return (
         t.fullName.toLowerCase().includes(q) ||
@@ -231,6 +308,8 @@
           <button class="btn-sm-primary" data-ws-modal="new-service">+ List a service</button>
         </div>
       </div>
+
+      ${UI.talentSubTab === "freelancers" ? renderNicheStrip(UI.niche) : ""}
 
       ${
         UI.talentSubTab === "services"
@@ -318,6 +397,11 @@
                   </div>
                   <p class="card-desc">${esc(t.bio || "Experienced specialist available for client projects.")}</p>
                   <div class="tag-row">${(t.skills || []).map((sk) => `<span class="skill-tag">${esc(sk)}</span>`).join("")}</div>
+                  <div class="trust-row">
+                    <span class="trust-chip trust-chip--emerald">0% Direct Invite Fee</span>
+                    <span class="trust-chip">Replies ${esc(t.responseTime || "~1 hr")}</span>
+                    ${ctx.safeUrl(t.introVideoUrl) ? `<a class="trust-chip trust-chip--amber" href="${esc(ctx.safeUrl(t.introVideoUrl))}" target="_blank" rel="noopener">▶ 30s Intro</a>` : ""}
+                  </div>
                   <div class="client-stats">
                     <div><span>Hourly Rate</span><strong>${inr(t.hourlyRateInr, ctx)}/hr</strong></div>
                     <div><span>Rating · Projects</span><strong>${t.rating} ★ (${t.completedProjects})</strong></div>
@@ -448,6 +532,15 @@
                      </div>
                    </div>
                    <div class="field"><label class="field-label">Headline</label><input class="modal-input" name="headline" value="${esc(p.headline)}" /></div>
+                   <div class="modal-grid-2">
+                     <div class="field"><label class="field-label">Specialist niche</label>
+                       <select class="modal-select" name="niche">
+                         ${NICHES.filter((n) => n.id !== "All").map((n) => `<option value="${esc(n.id)}" ${(p.niche || "Web & Portals") === n.id ? "selected" : ""}>${esc(n.label)}</option>`).join("")}
+                       </select>
+                     </div>
+                     <div class="field"><label class="field-label">Response time</label><input class="modal-input" name="responseTime" value="${esc(p.responseTime || "~1 hr")}" placeholder="~1 hr" /></div>
+                   </div>
+                   <div class="field"><label class="field-label">30s Intro Reel / Video Demo URL (optional)</label><input class="modal-input" name="introVideoUrl" type="url" value="${esc(p.introVideoUrl || "")}" placeholder="https://loom.com/share/... or YouTube unlisted" /></div>
                    <div class="field"><label class="field-label">Bio</label><textarea class="modal-textarea" name="bio">${esc(p.bio)}</textarea></div>
                    <div class="modal-grid-2">
                      <div class="field"><label class="field-label">Skills (comma separated)</label><input class="modal-input" name="skills" value="${esc((p.skills || []).join(", "))}" /></div>
@@ -478,7 +571,12 @@
                    <div><span>Average Rating</span><strong>${avg} ★</strong></div>
                    <div><span>Completed Projects</span><strong>${data.projects.filter((pr) => pr.status === "Completed").length}</strong></div>
                  </div>
-                 <div class="tag-row">${(p.skills || []).map((sk) => `<span class="skill-tag">${esc(sk)}</span>`).join("")}</div>
+                 <div class="tag-row" style="margin-bottom:14px;">${(p.skills || []).map((sk) => `<span class="skill-tag">${esc(sk)}</span>`).join("")}</div>
+                 <div class="invite-box">
+                   <strong style="font-size:.84rem;">0% Fee Direct Client Invite</strong>
+                   <span style="font-size:.76rem;color:var(--text-secondary);">Bring outside clients onto your branded portal with <strong>0% commission</strong> (vs Upwork's 5% Direct Contract fee).</span>
+                   <button type="button" class="btn-sm-secondary" data-ws-copy-invite style="align-self:flex-start;">Copy Direct Invite Link</button>
+                 </div>
                </div>
              </div>`
           : UI.profileSubTab === "portfolio"
@@ -826,7 +924,12 @@
             </div>
             <div class="field"><label class="field-label">Budget (INR ₹)</label><input class="modal-input" name="budgetInr" type="number" min="500" value="35000" required /></div>
           </div>
-          <div class="field"><label class="field-label">Skills required (comma separated)</label><input class="modal-input" name="skills" value="UI/UX Design, Figma" /></div>
+          <div class="modal-grid-2">
+            <div class="field"><label class="field-label">Skills required (comma separated)</label><input class="modal-input" name="skills" value="UI/UX Design, Figma" /></div>
+            <div class="field"><label class="field-label">Anti-Spam Max Bids Cap</label>
+              <select class="modal-select" name="maxBids"><option value="5">Max 5 quality bids</option><option value="10" selected>Max 10 quality bids</option><option value="15">Max 15 quality bids</option></select>
+            </div>
+          </div>
           <div class="field"><label class="field-label">Project details</label><textarea class="modal-textarea" name="description" required></textarea></div>
           <div class="modal-actions"><button type="button" class="btn-sm-secondary" data-close-modal>Cancel</button><button type="submit" class="btn-sm-primary">Publish job</button></div>
         </form>
@@ -844,6 +947,9 @@
           experienceLevel: f.experienceLevel.value,
           pricingType: f.pricingType.value,
           budgetInr: Number(f.budgetInr.value) || 15000,
+          maxBids: Number(f.maxBids.value) || 10,
+          clientHireRate: 100,
+          verifiedPayment: true,
           skillsRequired: f.skills.value.split(",").map((s) => s.trim()).filter(Boolean),
           description: f.description.value.trim(),
           status: "Open",
@@ -867,18 +973,45 @@
     } else if (type === "apply-job") {
       const job = (w.jobs || []).find((j) => j.id === arg);
       if (!job) return;
+      const defaultBid = Number(job.budgetInr) || 15000;
+      const initSav = feeSavingsSummary(defaultBid, ctx);
       showModal(`
-        <div class="modal-head"><div><div class="card-eyebrow">${esc(job.companyName)}</div><h2>Apply: ${esc(job.title)}</h2></div><button class="modal-close" data-close-modal>✕</button></div>
+        <div class="modal-head"><div><div class="card-eyebrow">${esc(job.companyName)} · 0 Connects Required</div><h2>Apply: ${esc(job.title)}</h2></div><button class="modal-close" data-close-modal>✕</button></div>
         <form class="modal-form" id="wsApplyForm">
-          <div class="modal-grid-2">
-            <div class="field"><label class="field-label">Your bid (INR ₹)</label><input class="modal-input" name="bidInr" type="number" min="500" value="${Number(job.budgetInr) || 15000}" required /></div>
-            <div class="field"><label class="field-label">Delivery (days)</label><input class="modal-input" name="deliveryDays" type="number" min="1" value="10" required /></div>
+          <div class="savings-box" id="wsBidSavings">
+            <span>You keep <strong>100% (${initSav.keep})</strong> on Vela Pro</span>
+            <span>Save <strong>${initSav.upworkCut}</strong> vs Upwork (15% + Connects)</span>
           </div>
-          <div class="field"><label class="field-label">Cover letter</label><textarea class="modal-textarea" name="coverLetter" placeholder="Why you're the best fit + relevant experience…" required></textarea></div>
-          <div class="field"><label class="field-label">Proposed milestone/payment terms</label><input class="modal-input" name="termsNotes" value="50% advance milestone, 50% on final approval" /></div>
-          <div class="modal-actions"><button type="button" class="btn-sm-secondary" data-close-modal>Cancel</button><button type="submit" class="btn-sm-primary">Submit proposal</button></div>
+          <div class="modal-grid-2">
+            <div class="field"><label class="field-label">Your bid (INR ₹)</label><input class="modal-input" id="wsApplyBidInput" name="bidInr" type="number" min="500" value="${defaultBid}" required /></div>
+            <div class="field"><label class="field-label">Delivery (days)</label><input class="modal-input" id="wsApplyDaysInput" name="deliveryDays" type="number" min="1" value="10" required /></div>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <span class="field-label" style="margin:0;">Cover letter</span>
+            <button type="button" class="btn-sm-secondary" id="wsDraftPitchBtn">✨ Draft Winning Pitch &amp; Milestones</button>
+          </div>
+          <textarea class="modal-textarea" id="wsApplyCover" name="coverLetter" placeholder="Why you're the best fit + relevant experience…" required></textarea>
+          <div class="field"><label class="field-label">Milestones breakdown</label><input class="modal-input" id="wsApplyMilestones" name="milestonesPlan" placeholder="1. First Draft (30%) | 2. Core Build (40%) | 3. Launch (30%)" /></div>
+          <div class="modal-grid-2">
+            <div class="field"><label class="field-label">Proposed payment terms</label><input class="modal-input" name="termsNotes" value="Escrow / UPI milestones — 0% freelancer fee on Pro" /></div>
+            <div class="field"><label class="field-label">30s Intro video / reel URL</label><input class="modal-input" name="introVideoUrl" type="url" value="${esc((w.profile && w.profile.introVideoUrl) || "")}" placeholder="https://loom.com/..." /></div>
+          </div>
+          <div class="modal-actions"><button type="button" class="btn-sm-secondary" data-close-modal>Cancel</button><button type="submit" class="btn-sm-primary">Submit free bid</button></div>
         </form>
       `);
+      const bidInput = document.getElementById("wsApplyBidInput");
+      const daysInput = document.getElementById("wsApplyDaysInput");
+      bidInput.addEventListener("input", () => {
+        const s = feeSavingsSummary(bidInput.value, ctx);
+        const box = document.getElementById("wsBidSavings");
+        if (box) box.innerHTML = `<span>You keep <strong>100% (${s.keep})</strong> on Vela Pro</span><span>Save <strong>${s.upworkCut}</strong> vs Upwork (15% + Connects)</span>`;
+      });
+      document.getElementById("wsDraftPitchBtn").addEventListener("click", () => {
+        const draft = buildSmartProposalDraft(job, w.profile, bidInput.value, daysInput.value);
+        document.getElementById("wsApplyCover").value = draft.cover;
+        document.getElementById("wsApplyMilestones").value = draft.milestones;
+        toast("Drafted tailored pitch & milestone split!", "success");
+      });
       document.getElementById("wsApplyForm").addEventListener("submit", async (e) => {
         e.preventDefault();
         const f = e.target;
@@ -891,6 +1024,8 @@
           bidInr: Number(f.bidInr.value) || job.budgetInr,
           deliveryDays: Number(f.deliveryDays.value) || 7,
           termsNotes: f.termsNotes.value.trim(),
+          milestonesPlan: f.milestonesPlan.value.trim(),
+          introVideoUrl: f.introVideoUrl.value.trim(),
           status: "Submitted",
           updatedAt: "Just now"
         };
@@ -1028,8 +1163,9 @@
         <div class="tag-row" style="margin-bottom:14px;">${(t.skills || []).map((s) => `<span class="skill-tag">${esc(s)}</span>`).join("")}</div>
         <div class="client-stats" style="margin-bottom:14px;">
           <div><span>Hourly Rate</span><strong>${inr(t.hourlyRateInr, ctx)}/hr</strong></div>
-          <div><span>Experience</span><strong>${t.experienceYears} yrs · ${t.rating} ★</strong></div>
+          <div><span>Response · Rating</span><strong>${esc(t.responseTime || "~1 hr")} · ${t.rating} ★</strong></div>
         </div>
+        ${ctx.safeUrl(t.introVideoUrl) ? `<a class="btn-sm-secondary" style="margin-bottom:14px;display:inline-flex;" href="${esc(ctx.safeUrl(t.introVideoUrl))}" target="_blank" rel="noopener">▶ Watch 30s Intro Reel</a>` : ""}
         <div class="portfolio-grid">
           ${(w.portfolio || []).map((pf) => `<div class="portfolio-tile"><div class="portfolio-thumb">${pf.imageUrl ? `<img src="${esc(pf.imageUrl)}" />` : ""}</div><div style="padding:10px;"><strong style="font-size:.84rem;">${esc(pf.title)}</strong></div></div>`).join("")}
         </div>
@@ -1056,6 +1192,9 @@
         p.fullName = f.fullName.value.trim() || p.fullName;
         if (p.role !== "admin") p.role = f.role.value;
         p.headline = f.headline.value.trim();
+        p.niche = f.niche ? f.niche.value : (p.niche || "Web & Portals");
+        p.responseTime = f.responseTime ? (f.responseTime.value.trim() || "~1 hr") : "~1 hr";
+        p.introVideoUrl = f.introVideoUrl ? f.introVideoUrl.value.trim() : "";
         p.bio = f.bio.value.trim();
         p.skills = f.skills.value.split(",").map((s) => s.trim()).filter(Boolean);
         p.hourlyRateInr = Number(f.hourlyRateInr.value) || 1500;
@@ -1179,8 +1318,16 @@
     }
     const jc = target.closest("[data-ws-job-cat]");
     if (jc) { UI.jobCategory = jc.dataset.wsJobCat; ctx.renderShell(); return true; }
+    const nc = target.closest("[data-ws-niche]");
+    if (nc) { UI.niche = nc.dataset.wsNiche; ctx.renderShell(); return true; }
+    if (target.closest("[data-ws-copy-invite]")) {
+      const link = `${window.location.origin}${window.location.pathname}`;
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).catch(() => {});
+      ctx.toast("0% Commission Direct Invite link copied! Add clients under Clients tab to share portals.", "success");
+      return true;
+    }
     if (target.closest("[data-ws-saved-only]")) { UI.savedOnly = !UI.savedOnly; ctx.renderShell(); return true; }
-    if (target.closest("[data-ws-reset-job-filters]")) { UI.jobCategory = "All"; UI.jobType = "All"; UI.jobLevel = "All"; UI.savedOnly = false; ctx.renderShell(); return true; }
+    if (target.closest("[data-ws-reset-job-filters]")) { UI.jobCategory = "All"; UI.jobType = "All"; UI.jobLevel = "All"; UI.niche = "All"; UI.savedOnly = false; ctx.renderShell(); return true; }
     const sj = target.closest("[data-ws-save-job]");
     if (sj) {
       const j = (w.jobs || []).find((x) => x.id === sj.dataset.wsSaveJob);

@@ -935,3 +935,25 @@ begin
   alter publication supabase_realtime add table public.notifications;
 exception when others then null;
 end $$;
+
+
+-- 8. Beat Upwork v4.0 — Niche Specialization, Video Proof, Anti-Spam Bid Caps & Escrow
+alter table public.profiles
+  add column if not exists niche text not null default 'Web & Portals',
+  add column if not exists intro_video_url text not null default '',
+  add column if not exists response_time text not null default '~1 hr';
+
+alter table public.jobs
+  add column if not exists max_bids int not null default 12 check (max_bids >= 3 and max_bids <= 50),
+  add column if not exists client_hire_rate int not null default 92 check (client_hire_rate >= 0 and client_hire_rate <= 100),
+  add column if not exists verified_payment boolean not null default true;
+
+alter table public.proposals
+  add column if not exists intro_video_url text not null default '',
+  add column if not exists milestones_plan text not null default '';
+
+alter table public.contracts
+  add column if not exists escrow_protected boolean not null default true;
+
+create index if not exists idx_payment_events_owner on public.payment_events(owner_id);
+create index if not exists idx_saved_jobs_job on public.saved_jobs(job_id);

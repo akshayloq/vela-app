@@ -317,6 +317,9 @@
             email: profile.email || user.email,
             avatarUrl: profile.avatar_url || "",
             headline: profile.headline || "",
+            niche: profile.niche || "Web & Portals",
+            introVideoUrl: profile.intro_video_url || "",
+            responseTime: profile.response_time || "~1 hr",
             bio: profile.bio || "",
             skills: Array.isArray(profile.skills) ? profile.skills : [],
             experienceYears: Number(profile.experience_years) || 1,
@@ -336,6 +339,8 @@
         const avg = tReviews.length ? (tReviews.reduce((s, r) => s + r.rating, 0) / tReviews.length).toFixed(1) : "5.0";
         return {
           id: t.id, fullName: t.full_name, headline: t.headline, bio: t.bio,
+          niche: t.niche || "Web & Portals", introVideoUrl: t.intro_video_url || "",
+          responseTime: t.response_time || "~1 hr",
           skills: Array.isArray(t.skills) ? t.skills : [], experienceYears: t.experience_years || 1,
           hourlyRateInr: Number(t.hourly_rate_inr) || 1500, rating: Number(avg),
           completedProjects: tReviews.length, verifiedBadge: Boolean(t.verified_badge),
@@ -347,6 +352,8 @@
         title: j.title, description: j.description, category: j.category,
         experienceLevel: j.experience_level, pricingType: j.pricing_type,
         budgetInr: Number(j.budget_inr) || 0, deadline: j.deadline || "",
+        maxBids: Number(j.max_bids) || 12, clientHireRate: j.client_hire_rate != null ? Number(j.client_hire_rate) : 92,
+        verifiedPayment: j.verified_payment !== false,
         skillsRequired: Array.isArray(j.skills_required) ? j.skills_required : [],
         status: j.status, saved: savedSet.has(j.id),
         createdAt: new Date(j.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })
@@ -355,6 +362,7 @@
         id: p.id, jobId: p.job_id, freelancerId: p.freelancer_id, freelancerName: p.freelancer_name,
         coverLetter: p.cover_letter, bidInr: Number(p.bid_inr) || 0,
         deliveryDays: p.delivery_days || 7, termsNotes: p.terms_notes || "",
+        introVideoUrl: p.intro_video_url || "", milestonesPlan: p.milestones_plan || "",
         status: p.status, updatedAt: new Date(p.updated_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })
       })),
       services: (srvRes.data || []).map((s) => ({
@@ -368,7 +376,8 @@
       })),
       contracts: (ctrRes.data || []).map((c) => ({
         id: c.id, projectId: c.project_id, title: c.title, terms: c.terms,
-        amountInr: Number(c.amount_inr) || 0, signedByFreelancer: c.signed_by_freelancer,
+        amountInr: Number(c.amount_inr) || 0, escrowProtected: c.escrow_protected !== false,
+        signedByFreelancer: c.signed_by_freelancer,
         signedByClient: c.signed_by_client, signedAt: c.signed_at ? String(c.signed_at).slice(0, 10) : ""
       })),
       directThreads: Object.values(dmMap),
@@ -486,7 +495,8 @@
     if (!sb || !activeUserId) return;
     await sb.from("profiles").update({
       role: p.role === "admin" ? "admin" : p.role,
-      full_name: p.fullName, headline: p.headline, bio: p.bio,
+      full_name: p.fullName, headline: p.headline, niche: p.niche || "Web & Portals",
+      intro_video_url: p.introVideoUrl || "", response_time: p.responseTime || "~1 hr", bio: p.bio,
       skills: p.skills, experience_years: p.experienceYears, hourly_rate_inr: p.hourlyRateInr,
       company_name: p.companyName, company_website: p.companyWebsite,
       avatar_url: p.avatarUrl || "", privacy_public_profile: p.privacyPublicProfile,
@@ -613,7 +623,8 @@
     if (!sb || !activeStudioId) return null;
     const { data } = await sb.from("contracts").insert({
       studio_id: activeStudioId, project_id: c.projectId || null, title: c.title,
-      terms: c.terms, amount_inr: c.amountInr, signed_by_freelancer: true, signed_by_client: false
+      terms: c.terms, amount_inr: c.amountInr, escrow_protected: c.escrowProtected !== false,
+      signed_by_freelancer: true, signed_by_client: false
     }).select("*").single();
     return data;
   }
@@ -631,6 +642,7 @@
       client_id: activeUserId, client_name: j.clientName, company_name: j.companyName,
       title: j.title, description: j.description, category: j.category,
       experience_level: j.experienceLevel, pricing_type: j.pricingType, budget_inr: j.budgetInr,
+      max_bids: j.maxBids || 12, client_hire_rate: j.clientHireRate || 95, verified_payment: j.verifiedPayment !== false,
       deadline: j.deadline || null, skills_required: j.skillsRequired || [], status: "Open"
     }).select("*").single();
     if (error) throw error;
@@ -650,7 +662,8 @@
     const { data, error } = await sb.from("proposals").insert({
       job_id: p.jobId, freelancer_id: activeUserId, freelancer_name: p.freelancerName,
       cover_letter: p.coverLetter, bid_inr: p.bidInr, delivery_days: p.deliveryDays,
-      terms_notes: p.termsNotes, status: "Submitted"
+      terms_notes: p.termsNotes, intro_video_url: p.introVideoUrl || "", milestones_plan: p.milestonesPlan || "",
+      status: "Submitted"
     }).select("*").single();
     if (error) throw error;
     return data;

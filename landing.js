@@ -193,26 +193,26 @@
 
       <section class="landing-section" id="compare">
         <div class="lp-sec-head">
-          <div class="lp-sec-kicker">Why Freelancers Upgrade</div>
-          <h2>From scattered threads to calm authority.</h2>
+          <div class="lp-sec-kicker">Why Creators &amp; Agencies Switch From Upwork</div>
+          <h2>Keep 100% of your earnings. Zero Connects tax.</h2>
         </div>
         <div class="lp-compare">
           <div class="lp-cmp-card">
-            <h3>Before Vela Workshop</h3>
+            <h3>Upwork &amp; Scattered Tools</h3>
             <ul class="lp-cmp-list">
-              <li><span>×</span> Feedback buried across 140 WhatsApp messages &amp; voice notes</li>
-              <li><span>×</span> Clients asking "where is the latest logo v3 file?"</li>
-              <li><span>×</span> Awkwardly chasing overdue invoices manually</li>
-              <li><span>×</span> Looks like a beginner freelancer, hard to charge premium rates</li>
+              <li><span>×</span> Up to 15% service fee + paid Connects just to apply</li>
+              <li><span>×</span> 50–100 copy-paste spam bids on every job post</li>
+              <li><span>×</span> Feedback buried across WhatsApp &amp; lost Drive links</li>
+              <li><span>×</span> Slow international payouts &amp; no branded client portal</li>
             </ul>
           </div>
           <div class="lp-cmp-card lp-cmp-card--good">
-            <h3>With Vela Workshop</h3>
+            <h3>Vela Workshop</h3>
             <ul class="lp-cmp-list">
-              <li><span style="color:var(--accent-success)">✓</span> One calm portal link with milestones, files &amp; message thread</li>
-              <li><span style="color:var(--accent-success)">✓</span> Clear version tags with 1-click Approve / Request Changes</li>
-              <li><span style="color:var(--accent-success)">✓</span> Branded PDF invoices with tax, UPI/Stripe link &amp; 1-tap reminders</li>
-              <li><span style="color:var(--accent-success)">✓</span> Premium studio presence that justifies higher retainers</li>
+              <li><span style="color:var(--accent-success)">✓</span> 0 Connects to apply &amp; 0% marketplace fee on Pro Studio</li>
+              <li><span style="color:var(--accent-success)">✓</span> Niche jobs (Reels, Web/Next.js, Brand) with anti-spam bid caps</li>
+              <li><span style="color:var(--accent-success)">✓</span> White-label portal with milestones, escrow contracts &amp; approvals</li>
+              <li><span style="color:var(--accent-success)">✓</span> Instant UPI Pay-Links, Card checkout, &amp; GST PDF invoices</li>
             </ul>
           </div>
         </div>

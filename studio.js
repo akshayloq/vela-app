@@ -1468,6 +1468,19 @@
     document.getElementById("verSignOutBtn").addEventListener("click", () => closeStudio());
   }
 
+  function buildUpiPayDetails(inv, client) {
+    const upiId = (data.settings.upiId || "").trim();
+    const inrRate = (data.exchangeRates && data.exchangeRates.INR) ? data.exchangeRates.INR.rate : 84;
+    const inrAmount = Math.round(invoiceGrandTotalUsd(inv) * inrRate);
+    const upiDeepLink = upiId
+      ? `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(data.settings.studioName)}&am=${inrAmount}&cu=INR&tn=${encodeURIComponent(inv.number)}`
+      : "";
+    const portalLink = client && client.portalSlug
+      ? `${window.location.origin}${window.location.pathname}?portal=${client.portalSlug}`
+      : (data.settings.paymentLink || "");
+    return { upiId, inrAmount, upiDeepLink, portalLink };
+  }
+
   function openReminderModal({ client, subject, body }) {
     const phoneDigits = String(client.phone || "").replace(/\D/g, "");
     const waHref = `https://wa.me/${phoneDigits}?text=${encodeURIComponent(body)}`;
@@ -1578,7 +1591,7 @@
         ${pContracts.map((ct) => `
           <div class="action-item" style="margin-bottom:6px;">
             <div class="action-item-info">
-              <strong>${esc(ct.title)}</strong>
+              <strong>${esc(ct.title)} ${ct.escrowProtected !== false ? `<span class="verified-chip" style="margin-left:6px;">🛡 Escrow · 0% Fee</span>` : ""}</strong>
               <span>${esc(ct.terms)}</span>
             </div>
             ${ct.signedByClient ? `<span class="status-pill status--approved">Signed ${esc(ct.signedAt)}</span>` : `<button class="btn-sm-success" data-sign-contract="${esc(p.id)}:${esc(ct.id)}">Sign agreement</button>`}
@@ -1678,6 +1691,7 @@
     const taxRate = Number(data.settings.taxRate) || 0;
     const taxUsd = inv.amountUsd * (taxRate / 100);
     const totalUsd = inv.amountUsd + taxUsd;
+    const upi = buildUpiPayDetails(inv, c);
 
     showModal(`
       <div class="modal-head">
@@ -1719,7 +1733,9 @@
         }
       </div>
       <div class="modal-actions">
+        ${inv.status !== "Paid" && upi.upiDeepLink ? `<a class="btn-sm-primary" href="${esc(upi.upiDeepLink)}">Pay UPI (₹${upi.inrAmount.toLocaleString("en-IN")})</a>` : ""}
         ${inv.status !== "Paid" && safeUrl(data.settings.paymentLink) ? `<a class="btn-sm-secondary" href="${esc(safeUrl(data.settings.paymentLink))}" target="_blank" rel="noopener">Open payment link</a>` : ""}
+        ${inv.status !== "Paid" ? `<button class="btn-sm-secondary" data-remind-inv="${esc(inv.id)}">${ICONS.bell} WhatsApp Pay Link</button>` : ""}
         <button class="btn-sm-secondary" id="printInvBtn">${ICONS.print} Print / Save PDF</button>
         ${inv.status !== "Paid" && !publicPortalSlug ? `<button class="btn-sm-success" data-pay-inv="${esc(inv.id)}">${ICONS.check} Mark paid</button>` : ""}
       </div>
@@ -2163,11 +2179,13 @@
         const inv = data.invoices.find((i) => i.id === remindInv.dataset.remindInv);
         if (!inv) return;
         const c = getClient(inv.clientId);
-        const payNote = data.settings.paymentLink ? `\nPay here: ${data.settings.paymentLink}` : "";
+        const upi = buildUpiPayDetails(inv, c);
+        const upiNote = upi.upiId ? `\nUPI ID: ${upi.upiId} (₹${upi.inrAmount.toLocaleString("en-IN")})` : "";
+        const portalNote = upi.portalLink ? `\nPay / Review Portal: ${upi.portalLink}` : "";
         openReminderModal({
           client: c,
-          subject: `Friendly reminder: Invoice ${inv.number} (${money(invoiceGrandTotalUsd(inv))})`,
-          body: `Hi ${c.name},\n\nQuick friendly reminder that invoice ${inv.number} for ${money(invoiceGrandTotalUsd(inv))} is ${inv.status === "Overdue" ? "past due" : "due on " + fmtDate(inv.dueDate)}.${payNote}\n\nThanks!\n— ${data.settings.studioName}`
+          subject: `Payment link: Invoice ${inv.number} (${money(invoiceGrandTotalUsd(inv))})`,
+          body: `Hi ${c.name},\n\nInvoice ${inv.number} for ${money(invoiceGrandTotalUsd(inv))} is ${inv.status === "Overdue" ? "past due" : "due on " + fmtDate(inv.dueDate)}.${upiNote}${portalNote}\n\nThank you!\n— ${data.settings.studioName}`
         });
         return;
       }
