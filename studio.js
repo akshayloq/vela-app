@@ -93,7 +93,7 @@
       obj.exchangeRates = clone(window.VELA_SEED_DATA.exchangeRates);
     }
     const wSeed = clone(window.WORKSHOP_SEED || {});
-    obj.workshop = Object.assign(wSeed, obj.workshop || {});
+    obj.workshop = Object.assign({}, wSeed, obj.workshop || {});
     const backfill = (list, seedList, fields) => (list || []).map((item) => {
       const src = (seedList || []).find((s) => s.id === item.id) || {};
       const out = Object.assign({}, item);
