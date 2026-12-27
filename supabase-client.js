@@ -79,11 +79,12 @@
     return data && data.session ? data.session : null;
   }
 
-  async function signUp(name, email, password) {
+  async function signUp(name, email, password, accountRole) {
     const sb = getClient();
     if (!sb) return { error: new Error("Cloud backend not configured.") };
+    const safeRole = accountRole === "client" ? "client" : "freelancer";
     const emailRedirectTo = window.location.origin + window.location.pathname;
-    return sb.auth.signUp({ email, password, options: { data: { full_name: name }, emailRedirectTo } });
+    return sb.auth.signUp({ email, password, options: { data: { full_name: name, account_role: safeRole }, emailRedirectTo } });
   }
 
   async function resendVerification(email) {
@@ -179,15 +180,16 @@
     let { data: profile } = await sb.from("profiles").select("*").eq("id", user.id).maybeSingle();
     if (!profile) {
       const isOwnerAdmin = activeUserEmail === "akshay80775@gmail.com";
+      const metaRole = (user.user_metadata && user.user_metadata.account_role === "client") ? "client" : "freelancer";
       const pRes = await sb
         .from("profiles")
         .insert({
           id: user.id,
-          role: isOwnerAdmin ? "admin" : "freelancer",
+          role: isOwnerAdmin ? "admin" : metaRole,
           full_name: displayName,
           email: user.email || "",
-          headline: "Freelancer on Vela Workshop",
-          skills: ["Design", "Development"],
+          headline: metaRole === "client" ? "Hiring on Vela Workshop" : "Freelancer on Vela Workshop",
+          skills: metaRole === "client" ? ["Product", "Hiring"] : ["Design", "Development"],
           hourly_rate_inr: 1500,
           company_name: studio.studio_name
         })
@@ -229,7 +231,7 @@
     const [
       clientsRes, projectsRes, milestonesRes, delRes, msgRes, invRes, actRes,
       jobsRes, savedRes, propRes, srvRes, tasksRes, ctrRes, revRes, ntfRes,
-      txRes, repRes, blkRes, supRes, pfRes, talentRes, dmRes, subsRes
+      txRes, repRes, blkRes, supRes, pfRes, talentRes, dmRes, subsRes, timeRes
     ] = await Promise.all([
       sb.from("clients").select("*").eq("studio_id", studio.id).order("created_at", { ascending: false }),
       sb.from("projects").select("*").eq("studio_id", studio.id).order("created_at", { ascending: false }),
@@ -253,7 +255,8 @@
       sb.from("portfolio_items").select("*").order("created_at", { ascending: false }),
       sb.from("profiles").select("*").order("created_at", { ascending: false }),
       sb.from("direct_messages").select("*").order("created_at", { ascending: true }),
-      sb.from("subscriptions").select("*").eq("owner_id", user.id).order("created_at", { ascending: false })
+      sb.from("subscriptions").select("*").eq("owner_id", user.id).order("created_at", { ascending: false }),
+      sb.from("time_logs").select("*").eq("studio_id", studio.id).order("work_date", { ascending: false })
     ]);
 
     const projectIds = new Set((projectsRes.data || []).map((p) => p.id));
@@ -320,6 +323,8 @@
             niche: profile.niche || "Web & Portals",
             introVideoUrl: profile.intro_video_url || "",
             responseTime: profile.response_time || "~1 hr",
+            availability: profile.availability || "Available Now",
+            languages: Array.isArray(profile.languages) ? profile.languages : ["English", "Hindi"],
             bio: profile.bio || "",
             skills: Array.isArray(profile.skills) ? profile.skills : [],
             experienceYears: Number(profile.experience_years) || 1,
@@ -341,6 +346,8 @@
           id: t.id, fullName: t.full_name, headline: t.headline, bio: t.bio,
           niche: t.niche || "Web & Portals", introVideoUrl: t.intro_video_url || "",
           responseTime: t.response_time || "~1 hr",
+          availability: t.availability || "Available Now",
+          languages: Array.isArray(t.languages) ? t.languages : ["English", "Hindi"],
           skills: Array.isArray(t.skills) ? t.skills : [], experienceYears: t.experience_years || 1,
           hourlyRateInr: Number(t.hourly_rate_inr) || 1500, rating: Number(avg),
           completedProjects: tReviews.length, verifiedBadge: Boolean(t.verified_badge),
@@ -378,7 +385,16 @@
         id: c.id, projectId: c.project_id, title: c.title, terms: c.terms,
         amountInr: Number(c.amount_inr) || 0, escrowProtected: c.escrow_protected !== false,
         signedByFreelancer: c.signed_by_freelancer,
-        signedByClient: c.signed_by_client, signedAt: c.signed_at ? String(c.signed_at).slice(0, 10) : ""
+        signedByClient: c.signed_by_client, signedAt: c.signed_at ? String(c.signed_at).slice(0, 10) : "",
+        changeRequestNote: c.change_request_note || "",
+        changeRequestInr: Number(c.change_request_inr) || 0,
+        changeRequestStatus: c.change_request_status || "None"
+      })),
+      timeLogs: (timeRes.data || []).map((tl) => ({
+        id: tl.id, projectId: tl.project_id, loggedBy: tl.logged_by,
+        workDate: tl.work_date, hours: Number(tl.hours) || 0,
+        hourlyRateInr: Number(tl.hourly_rate_inr) || 1500,
+        memo: tl.memo || "", billed: Boolean(tl.billed)
       })),
       directThreads: Object.values(dmMap),
       reviews: (revRes.data || []).map((r) => ({
@@ -496,7 +512,10 @@
     await sb.from("profiles").update({
       role: p.role === "admin" ? "admin" : p.role,
       full_name: p.fullName, headline: p.headline, niche: p.niche || "Web & Portals",
-      intro_video_url: p.introVideoUrl || "", response_time: p.responseTime || "~1 hr", bio: p.bio,
+      intro_video_url: p.introVideoUrl || "", response_time: p.responseTime || "~1 hr",
+      availability: p.availability || "Available Now",
+      languages: Array.isArray(p.languages) ? p.languages : ["English", "Hindi"],
+      bio: p.bio,
       skills: p.skills, experience_years: p.experienceYears, hourly_rate_inr: p.hourlyRateInr,
       company_name: p.companyName, company_website: p.companyWebsite,
       avatar_url: p.avatarUrl || "", privacy_public_profile: p.privacyPublicProfile,
@@ -633,6 +652,41 @@
     const sb = getClient();
     if (!sb) return;
     await sb.from("contracts").update({ signed_by_client: true, signed_at: new Date().toISOString() }).eq("id", contractId);
+  }
+
+  async function requestContractChange(contractId, extraInr, note) {
+    const sb = getClient();
+    if (!sb) return;
+    await sb.from("contracts").update({
+      change_request_inr: extraInr || 0,
+      change_request_note: note || "",
+      change_request_status: "Pending"
+    }).eq("id", contractId);
+  }
+
+  async function resolveContractChange(contractId, status, newAmountInr) {
+    const sb = getClient();
+    if (!sb) return;
+    const patch = { change_request_status: status };
+    if (status === "Approved" && newAmountInr != null) patch.amount_inr = newAmountInr;
+    await sb.from("contracts").update(patch).eq("id", contractId);
+  }
+
+  async function createTimeLog(tl) {
+    const sb = getClient();
+    if (!sb || !activeStudioId) return null;
+    const { data } = await sb.from("time_logs").insert({
+      studio_id: activeStudioId, project_id: tl.projectId, logged_by: tl.loggedBy || "You",
+      work_date: tl.workDate || new Date().toISOString().slice(0, 10),
+      hours: tl.hours, hourly_rate_inr: tl.hourlyRateInr || 1500, memo: tl.memo || "", billed: false
+    }).select("*").single();
+    return data;
+  }
+
+  async function markTimeLogsBilled(logIds) {
+    const sb = getClient();
+    if (!sb || !logIds || !logIds.length) return;
+    await sb.from("time_logs").update({ billed: true }).in("id", logIds);
   }
 
   async function createJob(j) {
@@ -893,6 +947,13 @@
     return !error && Boolean(data);
   }
 
+  async function publicSignContract(slug, contractId) {
+    const sb = getClient();
+    if (!sb) return false;
+    const { data, error } = await sb.rpc("public_sign_contract", { p_slug: slug, p_contract_id: contractId });
+    return !error && Boolean(data);
+  }
+
   async function publicPostMessage(slug, projectId, body) {
     const sb = getClient();
     if (!sb) return false;
@@ -906,10 +967,11 @@
     subscribeRealtime, updateSettings, updateProfile, logActivity, addNotification,
     markAllNotificationsRead, createClient, createProject, toggleMilestone, createDeliverable,
     updateDeliverable, postMessage, createInvoice, markInvoicePaid, createTask, updateTaskStatus,
-    createContract, signContract, createJob, toggleSavedJob, submitProposal, updateProposal,
+    createContract, signContract, requestContractChange, resolveContractChange,
+    createTimeLog, markTimeLogsBilled, createJob, toggleSavedJob, submitProposal, updateProposal,
     createService, addPortfolioItem, postReview, sendDirectMessage, createReport, blockUser,
     createSupportTicket, requestRefundOrCancel, isAdminUser, loadAdminSnapshot, adminAction,
     uploadAssetFile, fetchPublicPortal, fetchPublicTalent, loadStarterSamplesToCloud,
-    requestManualPlanUpgrade, publicReviewDeliverable, publicPostMessage
+    requestManualPlanUpgrade, publicReviewDeliverable, publicSignContract, publicPostMessage
   };
 })();

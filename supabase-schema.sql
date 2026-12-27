@@ -1094,3 +1094,169 @@ $$;
 
 revoke execute on function public.get_public_talent(uuid) from public;
 grant execute on function public.get_public_talent(uuid) to anon, authenticated;
+
+
+-- 10. Upwork Parity v5.0 — Work Diary Time Logs, Scope Changes, Availability & Public Portal Contracts
+create table if not exists public.time_logs (
+  id uuid primary key default gen_random_uuid(),
+  studio_id uuid not null references public.studios(id) on delete cascade,
+  project_id uuid not null references public.projects(id) on delete cascade,
+  logged_by text not null default 'You',
+  work_date date not null default current_date,
+  hours numeric(6,2) not null check (hours > 0 and hours <= 24),
+  hourly_rate_inr numeric(10,2) not null default 1500,
+  memo text not null default '',
+  billed boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_time_logs_studio on public.time_logs(studio_id, work_date desc);
+create index if not exists idx_time_logs_project on public.time_logs(project_id);
+
+grant select, insert, update, delete on public.time_logs to authenticated;
+alter table public.time_logs enable row level security;
+
+drop policy if exists "Owners manage time logs" on public.time_logs;
+create policy "Owners manage time logs" on public.time_logs
+  for all to authenticated
+  using (public.is_studio_owner(studio_id))
+  with check (public.is_studio_owner(studio_id));
+
+alter table public.contracts
+  add column if not exists change_request_note text not null default '',
+  add column if not exists change_request_inr numeric(12,2) not null default 0,
+  add column if not exists change_request_status text not null default 'None' check (change_request_status in ('None', 'Pending', 'Approved', 'Declined'));
+
+alter table public.profiles
+  add column if not exists availability text not null default 'Available Now' check (availability in ('Available Now', '30+ hrs/wk', 'Part-Time', 'Busy')),
+  add column if not exists languages text[] not null default '{English,Hindi}';
+
+create or replace function public.get_public_portal(p_slug text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_client public.clients%rowtype;
+  v_studio public.studios%rowtype;
+begin
+  if p_slug is null or length(p_slug) < 12 then return null; end if;
+  select * into v_client from public.clients where portal_slug = p_slug limit 1;
+  if not found then return null; end if;
+  select * into v_studio from public.studios where id = v_client.studio_id limit 1;
+
+  return jsonb_build_object(
+    'settings', jsonb_build_object(
+      'studioName', v_studio.studio_name,
+      'tagline', v_studio.tagline,
+      'accentHex', v_studio.accent_hex,
+      'logoDataUrl', v_studio.logo_url,
+      'businessAddress', v_studio.business_address,
+      'taxRate', v_studio.tax_rate,
+      'upiId', v_studio.upi_id,
+      'paymentLink', v_studio.payment_link,
+      'plan', v_studio.plan
+    ),
+    'currency', v_studio.currency,
+    'client', jsonb_build_object(
+      'id', v_client.id,
+      'portalSlug', v_client.portal_slug,
+      'name', v_client.name,
+      'company', v_client.company,
+      'email', v_client.email,
+      'phone', v_client.phone,
+      'color', v_client.color
+    ),
+    'projects', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', p.id, 'clientId', p.client_id, 'title', p.title,
+        'category', p.category, 'status', p.status, 'dueDate', p.due_date,
+        'budgetUsd', p.budget_usd, 'description', p.description,
+        'milestones', coalesce((
+          select jsonb_agg(jsonb_build_object('id', m.id, 'title', m.title, 'done', m.done) order by m.sort_order, m.id)
+          from public.milestones m where m.project_id = p.id
+        ), '[]'::jsonb),
+        'messages', coalesce((
+          select jsonb_agg(jsonb_build_object('id', msg.id, 'author', msg.author, 'sender', msg.sender_name, 'text', msg.body, 'time', to_char(msg.created_at, 'Mon DD HH24:MI')) order by msg.created_at asc)
+          from public.messages msg where msg.project_id = p.id
+        ), '[]'::jsonb)
+      ) order by p.created_at desc)
+      from public.projects p where p.client_id = v_client.id
+    ), '[]'::jsonb),
+    'deliverables', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', d.id, 'projectId', d.project_id, 'title', d.title,
+        'version', d.version, 'type', d.file_type, 'accent', d.accent,
+        'previewUrl', d.preview_url, 'externalUrl', d.external_url,
+        'status', d.status, 'note', d.note,
+        'updatedAt', to_char(d.updated_at, 'Mon DD HH24:MI')
+      ) order by d.updated_at desc)
+      from public.deliverables d join public.projects p on p.id = d.project_id
+      where p.client_id = v_client.id
+    ), '[]'::jsonb),
+    'invoices', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', i.id, 'number', i.number, 'clientId', i.client_id,
+        'projectId', i.project_id, 'issueDate', i.issue_date,
+        'dueDate', i.due_date, 'amountUsd', i.amount_usd,
+        'status', i.status, 'items', i.items
+      ) order by i.created_at desc)
+      from public.invoices i where i.client_id = v_client.id
+    ), '[]'::jsonb),
+    'tasks', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', tk.id, 'projectId', tk.project_id, 'title', tk.title,
+        'assignee', tk.assignee, 'priority', tk.priority,
+        'dueDate', tk.due_date, 'status', tk.status
+      ) order by tk.created_at desc)
+      from public.project_tasks tk join public.projects p on p.id = tk.project_id
+      where p.client_id = v_client.id
+    ), '[]'::jsonb),
+    'contracts', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', ct.id, 'projectId', ct.project_id, 'title', ct.title,
+        'terms', ct.terms, 'amountInr', ct.amount_inr, 'escrowProtected', ct.escrow_protected,
+        'signedByFreelancer', ct.signed_by_freelancer, 'signedByClient', ct.signed_by_client,
+        'signedAt', to_char(ct.signed_at, 'YYYY-MM-DD'),
+        'changeRequestNote', ct.change_request_note, 'changeRequestInr', ct.change_request_inr,
+        'changeRequestStatus', ct.change_request_status
+      ) order by ct.created_at desc)
+      from public.contracts ct join public.projects p on p.id = ct.project_id
+      where p.client_id = v_client.id
+    ), '[]'::jsonb)
+  );
+end;
+$$;
+
+create or replace function public.public_sign_contract(p_slug text, p_contract_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_client public.clients%rowtype;
+  v_title text;
+begin
+  if p_slug is null or length(p_slug) < 12 then return false; end if;
+  select * into v_client from public.clients where portal_slug = p_slug limit 1;
+  if not found then return false; end if;
+
+  update public.contracts ct
+  set signed_by_client = true,
+      signed_at = coalesce(ct.signed_at, now())
+  from public.projects p
+  where ct.id = p_contract_id and ct.project_id = p.id and p.client_id = v_client.id
+  returning ct.title into v_title;
+
+  if v_title is null then return false; end if;
+
+  insert into public.activity_logs (studio_id, text, tone)
+  values (v_client.studio_id, v_client.name || ' signed agreement "' || v_title || '"', 'success');
+  return true;
+end;
+$$;
+
+revoke execute on function public.public_sign_contract(text, uuid) from public;
+grant execute on function public.public_sign_contract(text, uuid) to anon, authenticated;

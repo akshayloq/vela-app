@@ -100,13 +100,14 @@
       fields.forEach((f) => { if (out[f] === undefined && src[f] !== undefined) out[f] = src[f]; });
       return out;
     });
-    obj.workshop.talent = backfill(obj.workshop.talent, wSeed.talent, ["niche", "introVideoUrl", "responseTime"]);
+    obj.workshop.talent = backfill(obj.workshop.talent, wSeed.talent, ["niche", "introVideoUrl", "responseTime", "availability", "languages"]);
     obj.workshop.jobs = backfill(obj.workshop.jobs, wSeed.jobs, ["maxBids", "clientHireRate", "verifiedPayment"]);
     obj.workshop.proposals = backfill(obj.workshop.proposals, wSeed.proposals, ["introVideoUrl", "milestonesPlan"]);
-    obj.workshop.contracts = backfill(obj.workshop.contracts, wSeed.contracts, ["escrowProtected"]);
+    obj.workshop.contracts = backfill(obj.workshop.contracts, wSeed.contracts, ["escrowProtected", "changeRequestNote", "changeRequestInr", "changeRequestStatus"]);
+    if (!Array.isArray(obj.workshop.timeLogs)) obj.workshop.timeLogs = clone(wSeed.timeLogs || []);
     if (obj.workshop.profile) {
-      ["niche", "introVideoUrl", "responseTime"].forEach((f) => {
-        if (obj.workshop.profile[f] === undefined && wSeed.profile[f] !== undefined) obj.workshop.profile[f] = wSeed.profile[f];
+      ["niche", "introVideoUrl", "responseTime", "availability", "languages"].forEach((f) => {
+        if (obj.workshop.profile[f] === undefined && wSeed.profile[f] !== undefined) obj.workshop.profile[f] = clone(wSeed.profile[f]);
       });
     }
     if (session && obj.workshop.profile && (!obj.workshop.profile.fullName || obj.workshop.profile.fullName === "Akshay Kumar") && session.email !== "akshay80775@gmail.com") {
@@ -801,7 +802,12 @@
 
   function renderSettings() {
     const st = data.settings;
-    const planLabel = { starter: "Starter (Free)", pro: "Pro Studio ($19/mo)", agency: "Agency ($49/mo)" };
+    const isUsd = data.currency === "USD";
+    const planLabel = {
+      starter: "Starter (Free)",
+      pro: isUsd ? "Pro Studio ($19/mo)" : "Pro Studio (₹1,599/mo)",
+      agency: isUsd ? "Agency ($49/mo)" : "Agency (₹4,116/mo)"
+    };
     const backendConnected = Boolean(st.supabaseUrl && st.supabaseAnonKey);
 
     return `
@@ -1586,6 +1592,11 @@
 
     const pTasks = (data.workshop && data.workshop.tasks ? data.workshop.tasks : []).filter((t) => t.projectId === p.id);
     const pContracts = (data.workshop && data.workshop.contracts ? data.workshop.contracts : []).filter((ct) => ct.projectId === p.id);
+    const pLogs = (data.workshop && data.workshop.timeLogs ? data.workshop.timeLogs : []).filter((tl) => tl.projectId === p.id);
+    const unbilledLogs = pLogs.filter((tl) => !tl.billed);
+    const unbilledHours = unbilledLogs.reduce((s, tl) => s + (Number(tl.hours) || 0), 0);
+    const unbilledInr = unbilledLogs.reduce((s, tl) => s + Math.round((Number(tl.hours) || 0) * (Number(tl.hourlyRateInr) || 1500)), 0);
+    const defaultRateInr = (data.workshop && data.workshop.profile && data.workshop.profile.hourlyRateInr) || 1500;
 
     showModal(
       `
@@ -1629,19 +1640,59 @@
         }
       </div>
 
-      <div class="section-label">Contracts &amp; Agreements (${pContracts.length})</div>
+      <div class="section-label">Contracts &amp; Scope Change Requests (${pContracts.length})</div>
       <div>
         ${pContracts.map((ct) => `
-          <div class="action-item" style="margin-bottom:6px;">
-            <div class="action-item-info">
+          <div class="action-item" style="margin-bottom:6px;flex-wrap:wrap;">
+            <div class="action-item-info" style="min-width:220px;">
               <strong>${esc(ct.title)} ${ct.escrowProtected !== false ? `<span class="verified-chip" style="margin-left:6px;">🛡 Escrow · 0% Fee</span>` : ""}</strong>
-              <span>${esc(ct.terms)}</span>
+              <span>${esc(ct.terms)}${ct.amountInr ? ` · ₹${Number(ct.amountInr).toLocaleString("en-IN")}` : ""}</span>
+              ${
+                ct.changeRequestStatus === "Pending"
+                  ? `<div style="margin-top:6px;font-size:.74rem;color:var(--accent-amber);">Scope Change (+₹${Number(ct.changeRequestInr || 0).toLocaleString("en-IN")}): ${esc(ct.changeRequestNote)}</div>`
+                  : ct.changeRequestStatus === "Approved"
+                  ? `<div style="margin-top:4px;font-size:.72rem;color:var(--accent-success);">✓ Amendment Approved (+₹${Number(ct.changeRequestInr || 0).toLocaleString("en-IN")})</div>`
+                  : ""
+              }
             </div>
-            ${ct.signedByClient ? `<span class="status-pill status--approved">Signed ${esc(ct.signedAt)}</span>` : `<button class="btn-sm-success" data-sign-contract="${esc(p.id)}:${esc(ct.id)}">Sign agreement</button>`}
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              ${ct.signedByClient ? `<span class="status-pill status--approved">Signed ${esc(ct.signedAt)}</span>` : `<button class="btn-sm-success" data-sign-contract="${esc(p.id)}:${esc(ct.id)}">Sign agreement</button>`}
+              ${
+                ct.changeRequestStatus === "Pending"
+                  ? `<button class="btn-sm-success" data-approve-change="${esc(p.id)}:${esc(ct.id)}">Approve Change</button>
+                     <button class="btn-sm-danger" data-decline-change="${esc(p.id)}:${esc(ct.id)}">Decline</button>`
+                  : !publicPortalSlug
+                  ? `<button class="btn-sm-secondary" data-request-change="${esc(p.id)}:${esc(ct.id)}">+ Scope Change</button>`
+                  : ""
+              }
+            </div>
           </div>`).join("") || `<div style="font-size:.78rem;color:var(--text-muted);margin-bottom:6px;">No agreement attached yet.</div>`}
         ${
           roleMode === "freelancer"
             ? `<button type="button" class="btn-sm-secondary" id="newContractQuickBtn" style="margin-top:6px;">+ Create agreement</button>`
+            : ""
+        }
+      </div>
+
+      <div class="section-label">Hourly Work Diary (${pLogs.length} entries · ${unbilledHours.toFixed(1)}h unbilled)</div>
+      <div>
+        ${pLogs.map((tl) => `
+          <div class="task-row">
+            <div>
+              <strong>${Number(tl.hours).toFixed(1)} hrs</strong> · ${esc(tl.memo || "Work session")}
+              <div style="font-size:.71rem;color:var(--text-muted)">${esc(tl.workDate)} · ₹${Math.round(tl.hours * tl.hourlyRateInr).toLocaleString("en-IN")} (@ ₹${Number(tl.hourlyRateInr).toLocaleString("en-IN")}/hr)</div>
+            </div>
+            <span class="status-pill ${tl.billed ? "status--approved" : "status--pending"}">${tl.billed ? "Billed" : "Unbilled"}</span>
+          </div>`).join("") || `<div style="font-size:.78rem;color:var(--text-muted);margin-bottom:6px;">No hourly sessions logged yet.</div>`}
+        ${
+          roleMode === "freelancer"
+            ? `<form id="addTimeLogForm" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+                 <input class="modal-input" name="hours" type="number" step="0.5" min="0.5" max="24" placeholder="Hrs (e.g. 2.5)" style="width:110px;height:34px;padding:0 10px;" required />
+                 <input class="modal-input" name="rateInr" type="number" min="200" value="${Number(defaultRateInr)}" placeholder="₹/hr" style="width:95px;height:34px;padding:0 10px;" required />
+                 <input class="modal-input" name="memo" placeholder="Work diary memo (e.g. Built checkout UI)…" style="flex:1;min-width:150px;height:34px;padding:0 10px;" required />
+                 <button type="submit" class="btn-sm-secondary">+ Log hours</button>
+                 ${unbilledLogs.length ? `<button type="button" class="btn-sm-primary" data-bill-hours="${esc(p.id)}">Bill ₹${unbilledInr.toLocaleString("en-IN")} → Invoice</button>` : ""}
+               </form>`
             : ""
         }
       </div>
@@ -1672,6 +1723,31 @@
       </form>`,
       true
     );
+
+    const addTimeLogForm = document.getElementById("addTimeLogForm");
+    if (addTimeLogForm) {
+      addTimeLogForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const f = e.target;
+        const hrs = Number(f.hours.value);
+        const rate = Number(f.rateInr.value) || defaultRateInr;
+        const memo = f.memo.value.trim();
+        if (!hrs || !memo) return;
+        const tl = {
+          id: uid("tlg"), projectId: p.id, loggedBy: session.name,
+          workDate: new Date().toISOString().slice(0, 10),
+          hours: hrs, hourlyRateInr: rate, memo, billed: false
+        };
+        if (isCloud && window.VelaCloud) {
+          const created = await window.VelaCloud.createTimeLog(tl);
+          if (created) tl.id = created.id;
+        }
+        (data.workshop.timeLogs ||= []).unshift(tl);
+        saveData();
+        openProjectDrawer(p.id);
+        toast(`Logged ${hrs} hrs in Work Diary!`, "success");
+      });
+    }
 
     const addTaskForm = document.getElementById("addTaskForm");
     if (addTaskForm) {
@@ -2106,8 +2182,100 @@
         if (ct) {
           ct.signedByClient = true;
           ct.signedAt = new Date().toISOString().slice(0, 10);
-          if (isCloud && window.VelaCloud) await window.VelaCloud.signContract(ct.id);
+          if (publicPortalSlug && window.VelaCloud) await window.VelaCloud.publicSignContract(publicPortalSlug, ct.id);
+          else if (isCloud && window.VelaCloud) await window.VelaCloud.signContract(ct.id);
           saveData(); openProjectDrawer(pId); toast("Agreement signed!", "success");
+        }
+        return;
+      }
+
+      const billBtn = target.closest("[data-bill-hours]");
+      if (billBtn) {
+        const pId = billBtn.dataset.billHours;
+        const p = getProject(pId);
+        const unbilled = (data.workshop.timeLogs || []).filter((tl) => tl.projectId === pId && !tl.billed);
+        if (!p || !unbilled.length) return;
+        const totalHours = unbilled.reduce((s, tl) => s + (Number(tl.hours) || 0), 0);
+        const totalInr = unbilled.reduce((s, tl) => s + (Number(tl.hours) || 0) * (Number(tl.hourlyRateInr) || 1500), 0);
+        const rate = (data.exchangeRates && data.exchangeRates.INR) ? data.exchangeRates.INR.rate : 84;
+        const totalUsd = Number((totalInr / rate).toFixed(2));
+        const inv = {
+          id: uid("inv"),
+          number: `INV-${2040 + data.invoices.length + 1}`,
+          clientId: p.clientId,
+          projectId: p.id,
+          issueDate: new Date().toISOString().slice(0, 10),
+          dueDate: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
+          amountUsd: totalUsd,
+          status: "Pending",
+          items: unbilled.map((tl) => ({
+            desc: `${tl.workDate}: ${tl.memo} (${tl.hours}h @ ₹${tl.hourlyRateInr}/h)`,
+            qty: 1,
+            rateUsd: Number(((tl.hours * tl.hourlyRateInr) / rate).toFixed(2))
+          }))
+        };
+        const ids = unbilled.map((tl) => tl.id);
+        unbilled.forEach((tl) => { tl.billed = true; });
+        if (isCloud && window.VelaCloud) {
+          const created = await window.VelaCloud.createInvoice(inv);
+          if (created) inv.id = created.id;
+          await window.VelaCloud.markTimeLogsBilled(ids);
+        }
+        data.invoices.unshift(inv);
+        logActivity(`Billed ${totalHours.toFixed(1)}h Work Diary on ${p.title} (${inv.number})`, "success");
+        saveData();
+        closeModal();
+        activePage = "invoices";
+        renderShell();
+        toast(`Created ${inv.number} from ${totalHours.toFixed(1)} logged hrs!`, "success");
+        return;
+      }
+
+      const reqChg = target.closest("[data-request-change]");
+      if (reqChg) {
+        const [pId, ctId] = reqChg.dataset.requestChange.split(":");
+        const ct = (data.workshop.contracts || []).find((x) => x.id === ctId);
+        if (!ct) return;
+        showModal(`
+          <div class="modal-head"><h2>Request Scope Change</h2><button class="modal-close" data-close-modal aria-label="Close">${ICONS.close}</button></div>
+          <form class="modal-form" id="scopeChangeForm">
+            <div class="field"><label class="field-label">Additional budget (INR ₹)</label><input class="modal-input" name="extraInr" type="number" min="500" value="8000" required /></div>
+            <div class="field"><label class="field-label">Change details &amp; deliverables</label><textarea class="modal-textarea" name="note" placeholder="e.g. Add 2 extra landing sections + mobile optimization" required></textarea></div>
+            <div class="modal-actions"><button type="button" class="btn-sm-secondary" data-close-modal>Cancel</button><button type="submit" class="btn-sm-primary">Send change request</button></div>
+          </form>`);
+        document.getElementById("scopeChangeForm").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const extra = Number(e.target.extraInr.value) || 0;
+          const note = e.target.note.value.trim();
+          ct.changeRequestInr = extra;
+          ct.changeRequestNote = note;
+          ct.changeRequestStatus = "Pending";
+          if (isCloud && window.VelaCloud) await window.VelaCloud.requestContractChange(ct.id, extra, note);
+          saveData(); openProjectDrawer(pId); toast("Scope change request sent!", "success");
+        });
+        return;
+      }
+
+      const appChg = target.closest("[data-approve-change]");
+      const decChg = target.closest("[data-decline-change]");
+      if (appChg || decChg) {
+        const [pId, ctId] = (appChg || decChg).dataset[appChg ? "approveChange" : "declineChange"].split(":");
+        const ct = (data.workshop.contracts || []).find((x) => x.id === ctId);
+        const p = getProject(pId);
+        if (ct) {
+          if (appChg) {
+            const added = Number(ct.changeRequestInr) || 0;
+            ct.amountInr = (Number(ct.amountInr) || 0) + added;
+            ct.changeRequestStatus = "Approved";
+            if (p) p.budgetUsd = Number((p.budgetUsd + added / 84).toFixed(2));
+            if (isCloud && window.VelaCloud) await window.VelaCloud.resolveContractChange(ct.id, "Approved", ct.amountInr);
+            toast("Scope amendment approved & added to contract!", "success");
+          } else {
+            ct.changeRequestStatus = "Declined";
+            if (isCloud && window.VelaCloud) await window.VelaCloud.resolveContractChange(ct.id, "Declined");
+            toast("Scope change declined.", "info");
+          }
+          saveData(); openProjectDrawer(pId);
         }
         return;
       }
@@ -2419,8 +2587,12 @@
     if (!data) data = loadData();
     ensureSettings(data);
     previewClientId = data.clients[0] ? data.clients[0].id : null;
-    roleMode = "freelancer";
-    activePage = "overview";
+    const profRole = data.workshop && data.workshop.profile && data.workshop.profile.role;
+    roleMode = (userSession.accountRole === "client" || profRole === "client") ? "client" : "freelancer";
+    const hash = window.location.hash || "";
+    const delMatch = hash.match(/^#deliverable\/([^/]+)/);
+    const prjMatch = hash.match(/^#project\/([^/]+)/);
+    activePage = delMatch ? "deliverables" : prjMatch ? "projects" : "overview";
     bindEvents();
 
     if (isCloud && window.VelaCloud && window.VelaCloud.subscribeRealtime) {
@@ -2444,6 +2616,8 @@
     root().hidden = false;
     document.title = `${data.settings.studioName} — Client Portal`;
     renderShell();
+    if (delMatch) openDeliverablePreview(decodeURIComponent(delMatch[1]));
+    else if (prjMatch) openProjectDrawer(decodeURIComponent(prjMatch[1]));
   }
 
   async function openPublicPortal(slug) {
@@ -2455,6 +2629,10 @@
     }
     publicPortalSlug = slug;
     isCloud = true;
+    const portalSeed = clone(window.WORKSHOP_SEED || {});
+    portalSeed.tasks = payload.tasks || [];
+    portalSeed.contracts = payload.contracts || [];
+    portalSeed.timeLogs = [];
     data = {
       currency: payload.currency || "INR",
       exchangeRates: window.VELA_SEED_DATA.exchangeRates,
@@ -2465,7 +2643,7 @@
       deliverables: payload.deliverables || [],
       invoices: payload.invoices || [],
       activity: [],
-      workshop: clone(window.WORKSHOP_SEED || {})
+      workshop: portalSeed
     };
     session = {
       name: payload.client.name,

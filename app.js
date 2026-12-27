@@ -418,7 +418,7 @@
   }
 
   /* Show demo or real cloud signed-in workspace */
-  function enterSignedIn({ name, email, provider, isNew, cloudUser }) {
+  function enterSignedIn({ name, email, provider, isNew, cloudUser, accountRole }) {
     const displayName =
       (name && name.trim()) ||
       email
@@ -433,12 +433,14 @@
       .map((part) => part[0].toUpperCase())
       .join("");
 
+    const roleFromMeta = cloudUser && cloudUser.user_metadata && cloudUser.user_metadata.account_role;
     const userSession = {
       name: displayName,
       email,
       provider,
       initials: initials || "VS",
       isNew: Boolean(isNew),
+      accountRole: accountRole || roleFromMeta || "freelancer",
       cloudUserId: cloudUser ? cloudUser.id : null
     };
 
@@ -502,6 +504,15 @@
   function initForms() {
     // View switcher clicks
     document.addEventListener("click", (e) => {
+      const roleBtn = e.target.closest("[data-signup-role]");
+      if (roleBtn) {
+        const picked = roleBtn.dataset.signupRole === "client" ? "client" : "freelancer";
+        const roleInput = document.getElementById("signupRole");
+        if (roleInput) roleInput.value = picked;
+        document.querySelectorAll("[data-signup-role]").forEach((b) => b.classList.toggle("is-active", b === roleBtn));
+        return;
+      }
+
       const trigger = e.target.closest("[data-switch-view]");
       if (trigger) {
         e.preventDefault();
@@ -694,6 +705,8 @@
       e.preventDefault();
       const name = document.getElementById("signupName").value.trim();
       const email = document.getElementById("signupEmail").value.trim();
+      const accountRoleEl = document.getElementById("signupRole");
+      const accountRole = accountRoleEl ? accountRoleEl.value : "freelancer";
       const password = signupPassword.value;
       const accepted = document.getElementById("acceptTerms").checked;
 
@@ -723,7 +736,7 @@
 
       setLoading(signUpSubmit, true);
       if (window.VelaCloud && window.VelaCloud.isConfigured()) {
-        window.VelaCloud.signUp(name, email, password).then(({ data, error }) => {
+        window.VelaCloud.signUp(name, email, password, accountRole).then(({ data, error }) => {
           setLoading(signUpSubmit, false);
           if (error) {
             const raw = String(error.message || "");
@@ -742,13 +755,13 @@
             switchView("signin");
             return;
           }
-          enterSignedIn({ name, email, provider: "Cloud", isNew: true, cloudUser: data && data.user });
+          enterSignedIn({ name, email, provider: "Cloud", isNew: true, accountRole, cloudUser: data && data.user });
         });
         return;
       }
       window.setTimeout(() => {
         setLoading(signUpSubmit, false);
-        enterSignedIn({ name, email, provider: "Email", isNew: true });
+        enterSignedIn({ name, email, provider: "Email", isNew: true, accountRole });
       }, 950);
     });
 

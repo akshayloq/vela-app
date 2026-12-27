@@ -376,6 +376,15 @@
 
               <form class="auth-form" id="signUpForm" novalidate>
                 <div class="field">
+                  <span class="field-label">Join as</span>
+                  <div class="role-switch" style="margin:0;grid-template-columns:1fr 1fr;" role="group" aria-label="Account role">
+                    <button type="button" class="role-btn is-active" data-signup-role="freelancer">Work as Freelancer</button>
+                    <button type="button" class="role-btn" data-signup-role="client">Hire Talent (Client)</button>
+                  </div>
+                  <input type="hidden" id="signupRole" name="accountRole" value="freelancer" />
+                </div>
+
+                <div class="field">
                   <label class="field-label" for="signupName">Full name</label>
                   <div class="input-wrap">
                     <span class="input-icon" aria-hidden="true">

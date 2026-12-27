@@ -9,9 +9,13 @@
     jobCategory: "All",
     jobType: "All",
     jobLevel: "All",
+    jobMinBudget: 0,
+    jobVerifiedOnly: false,
     niche: "All",
     savedOnly: false,
     talentSubTab: "services", // "services" | "freelancers"
+    talentAvailableOnly: false,
+    talentVerifiedOnly: false,
     profileSubTab: "profile", // "profile" | "portfolio" | "reviews" | "safety"
     activeThreadId: null,
     adminSubTab: "overview",
@@ -97,6 +101,9 @@
       if (UI.jobCategory !== "All" && j.category !== UI.jobCategory) return false;
       if (UI.jobType !== "All" && j.pricingType !== UI.jobType) return false;
       if (UI.jobLevel !== "All" && j.experienceLevel !== UI.jobLevel) return false;
+      if (UI.jobVerifiedOnly && j.verifiedPayment === false) return false;
+      const effBudget = j.pricingType === "hourly" ? (Number(j.budgetInr) || 0) * 20 : (Number(j.budgetInr) || 0);
+      if (UI.jobMinBudget > 0 && effBudget < UI.jobMinBudget) return false;
       if (UI.savedOnly && !j.saved) return false;
       if (!q) return true;
       return (
@@ -126,6 +133,13 @@
           <select class="currency-select" id="jobLevelFilter" aria-label="Experience level">
             ${levels.map((l) => `<option value="${l}" ${UI.jobLevel === l ? "selected" : ""}>${l === "All" ? "All Levels" : l}</option>`).join("")}
           </select>
+          <select class="currency-select" id="jobBudgetFilter" aria-label="Minimum budget">
+            <option value="0" ${UI.jobMinBudget === 0 ? "selected" : ""}>Any Budget</option>
+            <option value="10000" ${UI.jobMinBudget === 10000 ? "selected" : ""}>₹10k+ equiv</option>
+            <option value="35000" ${UI.jobMinBudget === 35000 ? "selected" : ""}>₹35k+ equiv</option>
+            <option value="75000" ${UI.jobMinBudget === 75000 ? "selected" : ""}>₹75k+ equiv</option>
+          </select>
+          <button class="filter-pill ${UI.jobVerifiedOnly ? "is-active" : ""}" data-ws-job-verified>✓ Verified Payers</button>
           <button class="filter-pill ${UI.savedOnly ? "is-active" : ""}" data-ws-saved-only>Saved (${(w.jobs || []).filter((j) => j.saved).length})</button>
         </div>
         <button class="btn-sm-primary" data-ws-modal="post-job">+ Post a job</button>
@@ -195,13 +209,21 @@
     const { data, esc, roleMode } = ctx;
     const w = data.workshop;
     const props = w.proposals || [];
+    const totalBidInr = props.filter((p) => p.status !== "Rejected" && p.status !== "Withdrawn").reduce((s, p) => s + (Number(p.bidInr) || 0), 0);
+    const savedVsUpwork = feeSavingsSummary(totalBidInr, ctx).upworkCut;
+    const acceptedCount = props.filter((p) => p.status === "Accepted").length;
+    const winPct = props.length ? Math.round((acceptedCount / props.length) * 100) : 0;
 
     return `
+      <div class="beat-banner">
+        <div><strong>Pipeline Value: ${inr(totalBidInr, ctx)}</strong> · Win Rate: <strong>${winPct}%</strong> · Commission Saved vs Upwork (15% + Connects): <strong>${savedVsUpwork}</strong></div>
+        <button class="btn-sm-secondary" data-nav="jobs">Browse open jobs</button>
+      </div>
+
       <div class="filter-bar">
         <div style="font-size:.86rem;color:var(--text-secondary);">
-          ${props.length} active proposal${props.length === 1 ? "" : "s"} · Track bids, negotiate terms &amp; hire
+          ${props.length} proposal${props.length === 1 ? "" : "s"} · Accept converts straight into an active Project + Escrow Contract
         </div>
-        <button class="btn-sm-secondary" data-nav="jobs">Browse open jobs</button>
       </div>
 
       ${
@@ -225,11 +247,12 @@
                         const pill =
                           p.status === "Accepted"
                             ? "status--approved"
-                            : p.status === "Rejected"
+                            : p.status === "Rejected" || p.status === "Withdrawn"
                             ? "status--changes"
                             : p.status === "Shortlisted"
                             ? "status--active"
                             : "status--pending";
+                        const openForActions = p.status !== "Accepted" && p.status !== "Rejected" && p.status !== "Withdrawn";
                         return `
                         <tr>
                           <td>
@@ -249,10 +272,12 @@
                           <td><span class="status-pill ${pill}">${esc(p.status)}</span></td>
                           <td>
                             <div class="row-actions">
-                              <button class="btn-sm-secondary" data-ws-negotiate="${esc(p.id)}">Negotiate</button>
+                              <button class="btn-sm-secondary" data-ws-interview="${esc(p.id)}">Chat</button>
+                              ${openForActions ? `<button class="btn-sm-secondary" data-ws-negotiate="${esc(p.id)}">Negotiate</button>` : ""}
                               ${
-                                p.status !== "Accepted" && p.status !== "Rejected"
-                                  ? `<button class="btn-sm-success" data-ws-prop-status="${esc(p.id)}:Accepted">Accept</button>
+                                openForActions
+                                  ? `<button class="btn-sm-success" data-ws-prop-status="${esc(p.id)}:Accepted">Accept &amp; Hire</button>
+                                     <button class="btn-sm-secondary" data-ws-prop-status="${esc(p.id)}:Withdrawn">Withdraw</button>
                                      <button class="btn-sm-danger" data-ws-prop-status="${esc(p.id)}:Rejected">Reject</button>`
                                   : ""
                               }
@@ -289,6 +314,8 @@
     const talent = (w.talent || []).filter((t) => {
       if ((w.blockedLabels || []).includes(t.fullName)) return false;
       if (!matchesNiche(UI.niche, t.niche || t.headline, t.skills)) return false;
+      if (UI.talentVerifiedOnly && !t.verifiedBadge) return false;
+      if (UI.talentAvailableOnly && t.availability === "Busy") return false;
       if (!q) return true;
       return (
         t.fullName.toLowerCase().includes(q) ||
@@ -304,6 +331,7 @@
           <button class="subtab ${UI.talentSubTab === "freelancers" ? "is-active" : ""}" data-ws-talent-tab="freelancers">Hire Freelancers (${talent.length})</button>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          ${UI.talentSubTab === "freelancers" ? `<button class="filter-pill ${UI.talentAvailableOnly ? "is-active" : ""}" data-ws-talent-avail>● Available Now</button><button class="filter-pill ${UI.talentVerifiedOnly ? "is-active" : ""}" data-ws-talent-verified>✓ Verified Only</button>` : ""}
           <button class="btn-sm-secondary" data-ws-modal="post-job">Post a job</button>
           <button class="btn-sm-primary" data-ws-modal="new-service">+ List a service</button>
         </div>
@@ -398,8 +426,10 @@
                   <p class="card-desc">${esc(t.bio || "Experienced specialist available for client projects.")}</p>
                   <div class="tag-row">${(t.skills || []).map((sk) => `<span class="skill-tag">${esc(sk)}</span>`).join("")}</div>
                   <div class="trust-row">
+                    <span class="availability-dot">${esc(t.availability || "Available Now")}</span>
                     <span class="trust-chip trust-chip--emerald">0% Direct Invite Fee</span>
                     <span class="trust-chip">Replies ${esc(t.responseTime || "~1 hr")}</span>
+                    ${t.languages && t.languages.length ? `<span class="trust-chip">${esc(t.languages.slice(0, 2).join(" · "))}</span>` : ""}
                     ${ctx.safeUrl(t.introVideoUrl) ? `<a class="trust-chip trust-chip--amber" href="${esc(ctx.safeUrl(t.introVideoUrl))}" target="_blank" rel="noopener">▶ 30s Intro</a>` : ""}
                   </div>
                   <div class="client-stats">
@@ -542,6 +572,14 @@
                      <div class="field"><label class="field-label">Response time</label><input class="modal-input" name="responseTime" value="${esc(p.responseTime || "~1 hr")}" placeholder="~1 hr" /></div>
                    </div>
                    <div class="field"><label class="field-label">30s Intro Reel / Video Demo URL (optional)</label><input class="modal-input" name="introVideoUrl" type="url" value="${esc(p.introVideoUrl || "")}" placeholder="https://loom.com/share/... or YouTube unlisted" /></div>
+                   <div class="modal-grid-2">
+                     <div class="field"><label class="field-label">Availability</label>
+                       <select class="modal-select" name="availability">
+                         ${["Available Now", "30+ hrs/wk", "Part-Time", "Busy"].map((av) => `<option value="${av}" ${(p.availability || "Available Now") === av ? "selected" : ""}>${av}</option>`).join("")}
+                       </select>
+                     </div>
+                     <div class="field"><label class="field-label">Languages</label><input class="modal-input" name="languages" value="${esc((p.languages || ["English", "Hindi"]).join(", "))}" /></div>
+                   </div>
                    <div class="field"><label class="field-label">Bio</label><textarea class="modal-textarea" name="bio">${esc(p.bio)}</textarea></div>
                    <div class="modal-grid-2">
                      <div class="field"><label class="field-label">Skills (comma separated)</label><input class="modal-input" name="skills" value="${esc((p.skills || []).join(", "))}" /></div>
@@ -1186,6 +1224,8 @@
     if (jt) jt.addEventListener("change", (e) => { UI.jobType = e.target.value; ctx.renderShell(); });
     const jl = document.getElementById("jobLevelFilter");
     if (jl) jl.addEventListener("change", (e) => { UI.jobLevel = e.target.value; ctx.renderShell(); });
+    const jb = document.getElementById("jobBudgetFilter");
+    if (jb) jb.addEventListener("change", (e) => { UI.jobMinBudget = Number(e.target.value) || 0; ctx.renderShell(); });
 
     const profForm = document.getElementById("wsProfileForm");
     if (profForm) {
@@ -1199,6 +1239,8 @@
         p.niche = f.niche ? f.niche.value : (p.niche || "Web & Portals");
         p.responseTime = f.responseTime ? (f.responseTime.value.trim() || "~1 hr") : "~1 hr";
         p.introVideoUrl = f.introVideoUrl ? f.introVideoUrl.value.trim() : "";
+        p.availability = f.availability ? f.availability.value : "Available Now";
+        p.languages = f.languages ? f.languages.value.split(",").map((s) => s.trim()).filter(Boolean) : ["English", "Hindi"];
         p.bio = f.bio.value.trim();
         p.skills = f.skills.value.split(",").map((s) => s.trim()).filter(Boolean);
         p.hourlyRateInr = Number(f.hourlyRateInr.value) || 1500;
@@ -1332,8 +1374,11 @@
       ctx.toast("0% Commission public showcase link copied!", "success");
       return true;
     }
+    if (target.closest("[data-ws-job-verified]")) { UI.jobVerifiedOnly = !UI.jobVerifiedOnly; ctx.renderShell(); return true; }
+    if (target.closest("[data-ws-talent-avail]")) { UI.talentAvailableOnly = !UI.talentAvailableOnly; ctx.renderShell(); return true; }
+    if (target.closest("[data-ws-talent-verified]")) { UI.talentVerifiedOnly = !UI.talentVerifiedOnly; ctx.renderShell(); return true; }
     if (target.closest("[data-ws-saved-only]")) { UI.savedOnly = !UI.savedOnly; ctx.renderShell(); return true; }
-    if (target.closest("[data-ws-reset-job-filters]")) { UI.jobCategory = "All"; UI.jobType = "All"; UI.jobLevel = "All"; UI.niche = "All"; UI.savedOnly = false; ctx.renderShell(); return true; }
+    if (target.closest("[data-ws-reset-job-filters]")) { UI.jobCategory = "All"; UI.jobType = "All"; UI.jobLevel = "All"; UI.jobMinBudget = 0; UI.jobVerifiedOnly = false; UI.niche = "All"; UI.savedOnly = false; ctx.renderShell(); return true; }
     const sj = target.closest("[data-ws-save-job]");
     if (sj) {
       const j = (w.jobs || []).find((x) => x.id === sj.dataset.wsSaveJob);
@@ -1371,6 +1416,23 @@
       });
       return true;
     }
+    const intv = target.closest("[data-ws-interview]");
+    if (intv) {
+      const p = (w.proposals || []).find((x) => x.id === intv.dataset.wsInterview);
+      if (p) {
+        const job = (w.jobs || []).find((j) => j.id === p.jobId) || { title: "Project", clientName: "Client", companyName: "Client" };
+        let th = (w.directThreads || []).find((x) => x.partnerName === p.freelancerName || x.partnerName === job.clientName);
+        if (!th) {
+          const partnerName = p.freelancerName || job.clientName;
+          th = { id: ctx.uid("thr"), partnerId: p.freelancerId || "partner", partnerName, partnerCompany: job.companyName, contextLabel: `Interview · ${job.title}`, unread: 0, blocked: false, messages: [{ id: ctx.uid("dm"), from: "me", sender: "You", time: "Just now", body: `Hi ${partnerName}, let's discuss your proposal for "${job.title}".` }] };
+          w.directThreads.unshift(th);
+        }
+        UI.activeThreadId = th.id;
+        ctx.setActivePage("messages");
+        ctx.toast(`Opened interview chat with ${th.partnerName}`, "success");
+      }
+      return true;
+    }
     const ps = target.closest("[data-ws-prop-status]");
     if (ps) {
       const [id, st] = ps.dataset.wsPropStatus.split(":");
@@ -1378,8 +1440,51 @@
       if (p) {
         p.status = st;
         if (ctx.isCloud && window.VelaCloud) await window.VelaCloud.updateProposal(p.id, st);
-        w.notifications.unshift({ id: ctx.uid("ntf"), kind: "proposal", title: `Proposal ${st}`, body: `${p.freelancerName} — ${ctx.money((p.bidInr || 0) / 84)}`, linkTab: "proposals", isRead: false, time: "Just now" });
-        ctx.saveData(); ctx.renderShell(); ctx.toast(`Proposal marked ${st}`, st === "Accepted" ? "success" : "info");
+        if (st === "Accepted") {
+          const job = (w.jobs || []).find((j) => j.id === p.jobId) || { title: "Hired Project", category: "Web Design", companyName: "Client", clientName: "Client" };
+          job.status = "In Progress";
+          let cli = ctx.data.clients.find((c) => c.company === job.companyName || c.name === job.clientName);
+          if (!cli) {
+            cli = { id: ctx.uid("cli"), name: p.freelancerName || job.clientName, company: job.companyName || "Vela Client", email: "client@velaworkshop.app", phone: "", color: "amber", joined: new Date().toISOString().slice(0, 10) };
+            if (ctx.isCloud && window.VelaCloud) {
+              try { const createdCli = await window.VelaCloud.createClient(cli); if (createdCli) cli.id = createdCli.id; } catch (e) {}
+            }
+            ctx.data.clients.unshift(cli);
+          }
+          const inrRate = (ctx.data.exchangeRates && ctx.data.exchangeRates.INR) ? ctx.data.exchangeRates.INR.rate : 84;
+          const budgetUsd = Number(((Number(p.bidInr) || 25000) / inrRate).toFixed(2));
+          const prj = {
+            id: ctx.uid("prj"), clientId: cli.id, title: job.title, category: job.category || "Design", status: "Active",
+            dueDate: new Date(Date.now() + (p.deliveryDays || 10) * 86400000).toISOString().slice(0, 10), budgetUsd,
+            description: p.milestonesPlan || p.coverLetter,
+            milestones: [
+              { id: ctx.uid("m"), title: "Kickoff & milestone deposit", done: true },
+              { id: ctx.uid("m"), title: "Core work delivery & review", done: false },
+              { id: ctx.uid("m"), title: "Final approval & handover", done: false }
+            ],
+            messages: [{ id: ctx.uid("msg"), author: "freelancer", sender: "You", time: "Just now", text: `Proposal accepted (${inr(p.bidInr, ctx)}) — project & escrow agreement created!` }]
+          };
+          if (ctx.isCloud && window.VelaCloud) {
+            try {
+              const res = await window.VelaCloud.createProject(prj);
+              if (res && res.prj) { prj.id = res.prj.id; prj.milestones = res.msRows.map((m) => ({ id: m.id, title: m.title, done: m.done })); }
+            } catch (e) {}
+          }
+          ctx.data.projects.unshift(prj);
+          const ct = {
+            id: ctx.uid("ctr"), projectId: prj.id, title: `${job.title} — Escrow Agreement`,
+            terms: p.termsNotes || "Milestones & deliverables protected under Vela Workshop 0% Pro fee.",
+            amountInr: Number(p.bidInr) || 0, escrowProtected: true, signedByFreelancer: true, signedByClient: false,
+            signedAt: "", changeRequestNote: "", changeRequestInr: 0, changeRequestStatus: "None"
+          };
+          if (ctx.isCloud && window.VelaCloud) {
+            try { const cRes = await window.VelaCloud.createContract(ct); if (cRes) ct.id = cRes.id; } catch (e) {}
+          }
+          (w.contracts ||= []).unshift(ct);
+        }
+        w.notifications.unshift({ id: ctx.uid("ntf"), kind: "proposal", title: `Proposal ${st}`, body: `${p.freelancerName} — ${ctx.money((p.bidInr || 0) / 84)}`, linkTab: st === "Accepted" ? "projects" : "proposals", isRead: false, time: "Just now" });
+        ctx.saveData(); ctx.renderShell();
+        ctx.toast(st === "Accepted" ? "Proposal accepted — Project & Escrow Contract created in Projects!" : `Proposal marked ${st}`, st === "Accepted" ? "success" : "info");
       }
       return true;
     }

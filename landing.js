@@ -10,7 +10,8 @@
   const studioEl = () => document.getElementById("studioApp");
 
   let billingCycle = "monthly"; // "monthly" | "yearly"
-  let priceCurrency = "USD"; // "USD" | "INR"
+  let priceCurrency = "INR"; // "INR" | "USD"
+  let calcMonthlyInr = 60000;
 
   const CHECK_SVG = `<svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M3 8.3l3.1 3.1L13 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
@@ -196,7 +197,7 @@
           <div class="lp-sec-kicker">Why Creators &amp; Agencies Switch From Upwork</div>
           <h2>Keep 100% of your earnings. Zero Connects tax.</h2>
         </div>
-        <div class="lp-compare">
+        <div class="lp-compare" style="margin-bottom:28px;">
           <div class="lp-cmp-card">
             <h3>Upwork &amp; Scattered Tools</h3>
             <ul class="lp-cmp-list">
@@ -211,10 +212,57 @@
             <ul class="lp-cmp-list">
               <li><span style="color:var(--accent-success)">✓</span> 0 Connects to apply &amp; 0% marketplace fee on Pro Studio</li>
               <li><span style="color:var(--accent-success)">✓</span> Niche jobs (Reels, Web/Next.js, Brand) with anti-spam bid caps</li>
-              <li><span style="color:var(--accent-success)">✓</span> White-label portal with milestones, escrow contracts &amp; approvals</li>
+              <li><span style="color:var(--accent-success)">✓</span> White-label portal with Work Diary, Escrow Contracts &amp; Approvals</li>
               <li><span style="color:var(--accent-success)">✓</span> Instant UPI Pay-Links, Card checkout, &amp; GST PDF invoices</li>
             </ul>
           </div>
+        </div>
+
+        <div class="lp-calc">
+          <div>
+            <div class="lp-sec-kicker" style="margin-bottom:6px;">Upwork vs Vela Savings Calculator</div>
+            <h3 style="margin:0 0 8px;font-size:1.3rem;">If you earn <strong id="lpCalcIncome">₹${calcMonthlyInr.toLocaleString("en-IN")}/mo</strong></h3>
+            <p style="margin:0 0 14px;font-size:.84rem;color:var(--text-secondary);">Drag to see how much Upwork's ~15% fee + Connects takes every year vs Vela Pro (0% commission).</p>
+            <input type="range" class="lp-calc-range" id="lpCalcSlider" min="15000" max="300000" step="5000" value="${calcMonthlyInr}" aria-label="Monthly freelance earnings" />
+            <div style="display:flex;justify-content:space-between;font-size:.73rem;color:var(--text-muted);margin-top:6px;"><span>₹15,000/mo</span><span>₹1,50,000/mo</span><span>₹3,00,000/mo</span></div>
+          </div>
+          <div class="lp-calc-stats">
+            <div class="lp-calc-card">
+              <div style="font-size:.74rem;color:var(--text-muted);">Upwork annual fee (~15%+Connects)</div>
+              <strong id="lpCalcUpwork" style="font-size:1.25rem;color:var(--accent-danger);display:block;margin-top:4px;">-₹${Math.round(calcMonthlyInr * 12 * 0.15 + 4800).toLocaleString("en-IN")}/yr</strong>
+            </div>
+            <div class="lp-calc-card" style="border-color:rgba(45,212,167,0.35);background:rgba(45,212,167,0.08);">
+              <div style="font-size:.74rem;color:var(--text-secondary);">You save per year on Vela Pro</div>
+              <strong id="lpCalcSave" style="font-size:1.25rem;color:var(--accent-success);display:block;margin-top:4px;">+₹${Math.max(0, Math.round(calcMonthlyInr * 12 * 0.15 + 4800 - 15350)).toLocaleString("en-IN")}/yr</strong>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="landing-section" id="explore">
+        <div class="lp-sec-head">
+          <div class="lp-sec-kicker">Explore Verified Specialists Before Signup</div>
+          <h2>Hire niche creators &amp; agencies with 0% client fee.</h2>
+        </div>
+        <div class="lp-bento">
+          <article class="lp-feature">
+            <div class="lp-feature-icon">${CHECK_SVG}</div>
+            <h3>Reels &amp; Video Editors</h3>
+            <p>Rohan Deshmukh · ₹1,400/hr · Replies ~30 mins · 8 launch reels pack from ₹22,000.</p>
+            <div style="margin-top:12px;"><a href="?talent=tal_rohan" class="btn-sm-secondary">Preview Bio &amp; Reel →</a></div>
+          </article>
+          <article class="lp-feature">
+            <div class="lp-feature-icon">${CHECK_SVG}</div>
+            <h3>Web &amp; SaaS Client Portals</h3>
+            <p>Akshay Kumar · ₹1,800/hr · Verified ✓ · Custom landing &amp; portal packages from ₹18,000.</p>
+            <div style="margin-top:12px;"><a href="?talent=usr_akshay" class="btn-sm-secondary">Preview Bio &amp; Work →</a></div>
+          </article>
+          <article class="lp-feature">
+            <div class="lp-feature-icon">${CHECK_SVG}</div>
+            <h3>D2C Brand &amp; Packaging</h3>
+            <p>Ananya Verma · ₹2,200/hr · Verified ✓ · Full packaging dielines &amp; identity from ₹15,000.</p>
+            <div style="margin-top:12px;"><a href="?talent=tal_ananya" class="btn-sm-secondary">Preview Showcase →</a></div>
+          </article>
         </div>
       </section>
 
@@ -313,6 +361,19 @@
     renderLanding();
     window.scrollTo({ top: 0, behavior: "instant" });
   }
+
+  document.addEventListener("input", (e) => {
+    if (e.target && e.target.id === "lpCalcSlider") {
+      calcMonthlyInr = Number(e.target.value) || 60000;
+      const incEl = document.getElementById("lpCalcIncome");
+      const upEl = document.getElementById("lpCalcUpwork");
+      const svEl = document.getElementById("lpCalcSave");
+      const upFee = Math.round(calcMonthlyInr * 12 * 0.15 + 4800);
+      if (incEl) incEl.textContent = `₹${calcMonthlyInr.toLocaleString("en-IN")}/mo`;
+      if (upEl) upEl.textContent = `-₹${upFee.toLocaleString("en-IN")}/yr`;
+      if (svEl) svEl.textContent = `+₹${Math.max(0, upFee - 15350).toLocaleString("en-IN")}/yr`;
+    }
+  });
 
   function openAuth(mode = "signin", selectedPlan = null) {
     if (selectedPlan) {
