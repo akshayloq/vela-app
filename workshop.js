@@ -410,6 +410,7 @@
                     <button class="btn-sm-primary" style="flex:1;justify-content:center;" data-ws-hire="${esc(t.id)}">Hire / Message</button>
                     <button class="btn-sm-secondary" data-ws-shortlist="${esc(t.id)}">${t.shortlisted ? "★ Shortlisted" : "☆ Shortlist"}</button>
                     <button class="btn-sm-secondary" data-ws-view-talent="${esc(t.id)}">Portfolio</button>
+                    <button class="btn-sm-secondary" data-ws-share-talent="${esc(t.id)}" title="Copy public showcase URL">Share Bio</button>
                   </div>
                 </article>`
                 )
@@ -573,9 +574,12 @@
                  </div>
                  <div class="tag-row" style="margin-bottom:14px;">${(p.skills || []).map((sk) => `<span class="skill-tag">${esc(sk)}</span>`).join("")}</div>
                  <div class="invite-box">
-                   <strong style="font-size:.84rem;">0% Fee Direct Client Invite</strong>
-                   <span style="font-size:.76rem;color:var(--text-secondary);">Bring outside clients onto your branded portal with <strong>0% commission</strong> (vs Upwork's 5% Direct Contract fee).</span>
-                   <button type="button" class="btn-sm-secondary" data-ws-copy-invite style="align-self:flex-start;">Copy Direct Invite Link</button>
+                   <strong style="font-size:.84rem;">0% Fee Public Showcase &amp; Client Invite</strong>
+                   <span style="font-size:.76rem;color:var(--text-secondary);">Share your Verified Profile, 30s Intro &amp; Service Packages anywhere with <strong>0% commission</strong> (vs Upwork's 5% Direct Contract fee).</span>
+                   <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                     <button type="button" class="btn-sm-secondary" data-ws-copy-invite="${esc(p.id)}">Copy Bio Link</button>
+                     <a class="btn-sm-primary" href="?talent=${encodeURIComponent(p.id)}" target="_blank" rel="noopener">Preview Showcase →</a>
+                   </div>
                  </div>
                </div>
              </div>`
@@ -1320,10 +1324,12 @@
     if (jc) { UI.jobCategory = jc.dataset.wsJobCat; ctx.renderShell(); return true; }
     const nc = target.closest("[data-ws-niche]");
     if (nc) { UI.niche = nc.dataset.wsNiche; ctx.renderShell(); return true; }
-    if (target.closest("[data-ws-copy-invite]")) {
-      const link = `${window.location.origin}${window.location.pathname}`;
+    const shBio = target.closest("[data-ws-share-talent]") || target.closest("[data-ws-copy-invite]");
+    if (shBio) {
+      const tid = shBio.dataset.wsShareTalent || shBio.dataset.wsCopyInvite || (w.profile && w.profile.id) || "usr_akshay";
+      const link = `${window.location.origin}${window.location.pathname}?talent=${encodeURIComponent(tid)}`;
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).catch(() => {});
-      ctx.toast("0% Commission Direct Invite link copied! Add clients under Clients tab to share portals.", "success");
+      ctx.toast("0% Commission public showcase link copied!", "success");
       return true;
     }
     if (target.closest("[data-ws-saved-only]")) { UI.savedOnly = !UI.savedOnly; ctx.renderShell(); return true; }

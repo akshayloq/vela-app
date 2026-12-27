@@ -390,7 +390,7 @@
   // Boot: respect ?portal=<slug> and active sessions before showing landing
   window.addEventListener("DOMContentLoaded", () => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("portal")) {
+    if (params.get("portal") || params.get("talent")) {
       if (landingEl()) landingEl().hidden = true;
       return;
     }

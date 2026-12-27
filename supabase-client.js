@@ -817,13 +817,71 @@
     return data && data.publicUrl ? data.publicUrl : null;
   }
 
-  /* ---- Public Client Portal ---- */
+  /* ---- Public Client Portal & Freelancer Showcase ---- */
   async function fetchPublicPortal(slug) {
     const sb = getClient();
     if (!sb || !slug) return null;
     const { data, error } = await sb.rpc("get_public_portal", { p_slug: slug });
     if (error || !data) return null;
     return data;
+  }
+
+  async function fetchPublicTalent(talentId) {
+    const sb = getClient();
+    if (!sb || !talentId) return null;
+    const { data, error } = await sb.rpc("get_public_talent", { p_talent_id: talentId });
+    if (error || !data) return null;
+    return data;
+  }
+
+  async function loadStarterSamplesToCloud(seedData) {
+    const sb = getClient();
+    if (!sb || !activeStudioId || !seedData) return false;
+    try {
+      const cliSeed = (seedData.clients || [])[0] || { name: "Meera Nair", company: "Kova Coffee Co.", email: "meera@kovacoffee.in", phone: "919876543210", color: "amber" };
+      const cli = await createClient(cliSeed);
+      if (!cli) return false;
+      const prjSeed = (seedData.projects || [])[0] || {
+        title: "Sample Brand & Website Launch", category: "Web Design", status: "In Review", dueDate: "2027-01-20", budgetUsd: 1200,
+        description: "Starter showcase project ready for milestone tracking and 1-click approvals.",
+        milestones: [
+          { title: "Discovery & moodboard", done: true },
+          { title: "Visual design & responsive layout", done: true },
+          { title: "Final QA & launch", done: false }
+        ]
+      };
+      const prjRes = await createProject({ ...prjSeed, clientId: cli.id });
+      if (prjRes && prjRes.prj) {
+        await createDeliverable({
+          projectId: prjRes.prj.id, title: "Homepage Hero & Pricing UI", version: "v1.0",
+          type: "Preview Link", accent: "amber", previewUrl: "", externalUrl: window.location.origin + window.location.pathname,
+          status: "Pending Review", note: "Click Approve or Request Changes to test your client workflow."
+        });
+        await createInvoice({
+          clientId: cli.id, projectId: prjRes.prj.id, number: `INV-${Math.floor(2040 + Math.random() * 50)}`,
+          issueDate: new Date().toISOString().slice(0, 10), dueDate: "2027-01-15",
+          amountUsd: 600, status: "Pending",
+          items: [{ desc: "Phase 1 Milestone Deposit", qty: 1, rateUsd: 600 }]
+        });
+      }
+      await logActivity("Loaded starter showcase client, project & invoice", "success");
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  async function requestManualPlanUpgrade(plan, cycle, cur, amountLabel, upiRef) {
+    const sb = getClient();
+    if (!sb || !activeUserId) return false;
+    const { error } = await sb.from("support_tickets").insert({
+      user_id: activeUserId,
+      user_email: activeUserEmail,
+      category: "billing",
+      subject: `UPI Plan Activation: ${String(plan).toUpperCase()} (${cycle}) — ${amountLabel}`,
+      message: `Studio: ${activeStudioId || "n/a"} | Currency: ${cur} | UPI UTR/Ref: ${upiRef}`
+    });
+    return !error;
   }
 
   async function publicReviewDeliverable(slug, deliverableId, status, note) {
@@ -851,6 +909,7 @@
     createContract, signContract, createJob, toggleSavedJob, submitProposal, updateProposal,
     createService, addPortfolioItem, postReview, sendDirectMessage, createReport, blockUser,
     createSupportTicket, requestRefundOrCancel, isAdminUser, loadAdminSnapshot, adminAction,
-    uploadAssetFile, fetchPublicPortal, publicReviewDeliverable, publicPostMessage
+    uploadAssetFile, fetchPublicPortal, fetchPublicTalent, loadStarterSamplesToCloud,
+    requestManualPlanUpgrade, publicReviewDeliverable, publicPostMessage
   };
 })();

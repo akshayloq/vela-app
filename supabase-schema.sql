@@ -957,3 +957,140 @@ alter table public.contracts
 
 create index if not exists idx_payment_events_owner on public.payment_events(owner_id);
 create index if not exists idx_saved_jobs_job on public.saved_jobs(job_id);
+
+
+-- 9. Optimized Single-Policy RLS & Public Freelancer Showcase RPC (?talent=<uuid>)
+insert into public.profiles (id, role, full_name, email, headline, company_name, verified_badge)
+select
+  u.id,
+  case when lower(coalesce(u.email, '')) = 'akshay80775@gmail.com' then 'admin' else 'freelancer' end,
+  coalesce(nullif(trim(u.raw_user_meta_data->>'full_name'), ''), split_part(coalesce(u.email, 'User'), '@', 1)),
+  coalesce(u.email, ''),
+  'Freelancer on Vela Workshop',
+  coalesce(s.studio_name, 'Vela Workshop'),
+  (lower(coalesce(u.email, '')) = 'akshay80775@gmail.com' or u.email_confirmed_at is not null)
+from auth.users u
+left join public.studios s on s.owner_id = u.id
+on conflict (id) do nothing;
+
+drop policy if exists "Manage own jobs" on public.jobs;
+create policy "Insert own jobs" on public.jobs for insert to authenticated
+  with check (client_id = (select auth.uid()) or public.is_platform_admin());
+create policy "Update own jobs" on public.jobs for update to authenticated
+  using (client_id = (select auth.uid()) or public.is_platform_admin())
+  with check (client_id = (select auth.uid()) or public.is_platform_admin());
+create policy "Delete own jobs" on public.jobs for delete to authenticated
+  using (client_id = (select auth.uid()) or public.is_platform_admin());
+
+drop policy if exists "Manage own portfolio" on public.portfolio_items;
+create policy "Insert own portfolio" on public.portfolio_items for insert to authenticated
+  with check (owner_id = (select auth.uid()));
+create policy "Update own portfolio" on public.portfolio_items for update to authenticated
+  using (owner_id = (select auth.uid())) with check (owner_id = (select auth.uid()));
+create policy "Delete own portfolio" on public.portfolio_items for delete to authenticated
+  using (owner_id = (select auth.uid()));
+
+drop policy if exists "Manage own services" on public.services;
+create policy "Insert own services" on public.services for insert to authenticated
+  with check (freelancer_id = (select auth.uid()) or public.is_platform_admin());
+create policy "Update own services" on public.services for update to authenticated
+  using (freelancer_id = (select auth.uid()) or public.is_platform_admin())
+  with check (freelancer_id = (select auth.uid()) or public.is_platform_admin());
+create policy "Delete own services" on public.services for delete to authenticated
+  using (freelancer_id = (select auth.uid()) or public.is_platform_admin());
+
+drop policy if exists "Owners manage projects" on public.projects;
+drop policy if exists "Admin view all projects" on public.projects;
+create policy "Read own or admin projects" on public.projects for select to authenticated
+  using (public.is_studio_owner(studio_id) or public.is_platform_admin());
+create policy "Insert own projects" on public.projects for insert to authenticated
+  with check (public.is_studio_owner(studio_id));
+create policy "Update own projects" on public.projects for update to authenticated
+  using (public.is_studio_owner(studio_id)) with check (public.is_studio_owner(studio_id));
+create policy "Delete own projects" on public.projects for delete to authenticated
+  using (public.is_studio_owner(studio_id));
+
+drop policy if exists "Owners manage studio" on public.studios;
+drop policy if exists "Admin view studios" on public.studios;
+drop policy if exists "Admin update studio plans" on public.studios;
+create policy "Read own or admin studios" on public.studios for select to authenticated
+  using ((select auth.uid()) = owner_id or public.is_platform_admin());
+create policy "Insert own studio" on public.studios for insert to authenticated
+  with check ((select auth.uid()) = owner_id);
+create policy "Update own or admin studio" on public.studios for update to authenticated
+  using ((select auth.uid()) = owner_id or public.is_platform_admin())
+  with check ((select auth.uid()) = owner_id or public.is_platform_admin());
+create policy "Delete own studio" on public.studios for delete to authenticated
+  using ((select auth.uid()) = owner_id);
+
+drop policy if exists "Owners read own subscriptions" on public.subscriptions;
+drop policy if exists "Admin view subscriptions" on public.subscriptions;
+create policy "Read own or admin subscriptions" on public.subscriptions for select to authenticated
+  using ((select auth.uid()) = owner_id or public.is_platform_admin());
+
+create or replace function public.get_public_talent(p_talent_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_profile public.profiles%rowtype;
+  v_rating numeric(3,1);
+  v_rev_count int;
+begin
+  if p_talent_id is null then return null; end if;
+  select * into v_profile from public.profiles
+  where id = p_talent_id and privacy_public_profile = true and is_blocked = false
+  limit 1;
+  if not found then return null; end if;
+
+  select coalesce(round(avg(rating)::numeric, 1), 5.0), count(*)
+  into v_rating, v_rev_count
+  from public.reviews where reviewee_id = v_profile.id;
+
+  return jsonb_build_object(
+    'id', v_profile.id,
+    'fullName', v_profile.full_name,
+    'headline', v_profile.headline,
+    'niche', v_profile.niche,
+    'bio', v_profile.bio,
+    'avatarUrl', v_profile.avatar_url,
+    'skills', v_profile.skills,
+    'experienceYears', v_profile.experience_years,
+    'hourlyRateInr', v_profile.hourly_rate_inr,
+    'responseTime', v_profile.response_time,
+    'introVideoUrl', v_profile.intro_video_url,
+    'companyName', v_profile.company_name,
+    'companyWebsite', v_profile.company_website,
+    'verifiedBadge', v_profile.verified_badge,
+    'rating', v_rating,
+    'completedProjects', v_rev_count,
+    'portfolio', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', pf.id, 'title', pf.title, 'category', pf.category,
+        'imageUrl', pf.image_url, 'projectUrl', pf.project_url, 'summary', pf.summary
+      ) order by pf.created_at desc)
+      from public.portfolio_items pf where pf.owner_id = v_profile.id
+    ), '[]'::jsonb),
+    'services', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', s.id, 'title', s.title, 'category', s.category, 'summary', s.summary,
+        'packages', s.packages, 'addons', s.addons, 'sampleUrl', s.sample_url
+      ) order by s.created_at desc)
+      from public.services s where s.freelancer_id = v_profile.id and s.active = true
+    ), '[]'::jsonb),
+    'reviews', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', r.id, 'reviewerName', r.reviewer_name, 'reviewerRole', r.reviewer_role,
+        'projectTitle', r.project_title, 'rating', r.rating, 'comment', r.comment,
+        'verified', r.verified, 'createdAt', to_char(r.created_at, 'Mon DD, YYYY')
+      ) order by r.created_at desc)
+      from public.reviews r where r.reviewee_id = v_profile.id
+    ), '[]'::jsonb)
+  );
+end;
+$$;
+
+revoke execute on function public.get_public_talent(uuid) from public;
+grant execute on function public.get_public_talent(uuid) to anon, authenticated;

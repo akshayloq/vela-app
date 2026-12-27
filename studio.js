@@ -369,7 +369,10 @@
                 <h2>Welcome, ${esc((session && session.name) || "there")} — Quick Start</h2>
                 <p>Finish these 3 steps to launch your workshop &amp; share your first client portal link.</p>
               </div>
-              <button type="button" class="btn-sm-secondary" data-nav="settings">Customize Logo &amp; UPI</button>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" class="btn-sm-primary" data-load-starter>Load starter sample</button>
+                <button type="button" class="btn-sm-secondary" data-nav="settings">Customize Logo &amp; UPI</button>
+              </div>
             </div>
             <div class="quickstart-steps">
               <div class="qs-step ${hasClient ? "is-done" : ""}">
@@ -786,6 +789,7 @@
               </div>
               <div style="display:flex;gap:8px;">
                 <button class="btn-sm-secondary" style="flex:1;justify-content:center" data-preview-client="${esc(c.id)}">Preview portal</button>
+                <button class="btn-sm-secondary" data-wa-portal="${esc(c.id)}" title="Share portal on WhatsApp">WhatsApp</button>
                 <button class="btn-sm-secondary" data-copy-portal="${esc(c.id)}" title="Copy client portal link">${ICONS.link}</button>
               </div>
             </article>`;
@@ -904,6 +908,7 @@
             <button type="button" class="btn-sm-secondary" data-export-json>Export JSON backup</button>
             <label class="btn-sm-secondary" style="cursor:pointer;">Import JSON <input type="file" id="importJsonInput" accept=".json" hidden /></label>
             <button type="button" class="btn-sm-secondary" data-export-csv>Invoices CSV</button>
+            <button type="button" class="btn-sm-secondary" data-load-starter>Load starter sample</button>
             <button type="button" class="btn-sm-danger" data-reset-demo>Reset demo</button>
           </div>
         </div>
@@ -1358,6 +1363,7 @@
             </div>
           </div>
           <div id="checkoutStatusMsg" style="font-size:.78rem;color:var(--text-muted);line-height:1.45;"></div>
+          <div id="manualUpiFallbackBox" hidden class="invite-box" style="margin-top:4px;"></div>
           <div class="modal-actions">
             <button type="button" class="btn-sm-secondary" data-close-modal>Cancel</button>
             <button type="button" class="btn-sm-primary" id="startRzpBtn">Pay ${label} securely →</button>
@@ -1391,7 +1397,29 @@
         if (error || !ord || !ord.orderId) {
           payBtn.disabled = false;
           msgEl.style.color = "var(--accent-amber)";
-          msgEl.textContent = error || "Add RAZORPAY_KEY_ID & RAZORPAY_KEY_SECRET in Supabase Secrets to activate live Card + UPI checkout.";
+          msgEl.textContent = error || "Razorpay automated checkout awaits API secrets. Use instant Direct UPI activation below:";
+          const upiBox = document.getElementById("manualUpiFallbackBox");
+          if (upiBox) {
+            const upiAddr = (data.settings.upiId || "velaworkshop@upi").trim();
+            const inrNum = selPlan === "agency" ? (selCycle === "yearly" ? 39514 : 4116) : (selCycle === "yearly" ? 15350 : 1599);
+            const upiUrl = `upi://pay?pa=${encodeURIComponent(upiAddr)}&pn=Vela%20Workshop&am=${inrNum}&cu=INR&tn=${encodeURIComponent(selPlan.toUpperCase() + "_" + selCycle)}`;
+            upiBox.hidden = false;
+            upiBox.innerHTML = `
+              <strong style="font-size:.82rem;">Pay Now via Direct UPI (${inrNum.toLocaleString("en-IN")} INR)</strong>
+              <span style="font-size:.75rem;color:var(--text-secondary);">Pay to <strong>${esc(upiAddr)}</strong> and paste your 12-digit UTR/Transaction ID for instant Admin activation:</span>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <a class="btn-sm-secondary" href="${esc(upiUrl)}">Open UPI App (₹${inrNum.toLocaleString("en-IN")})</a>
+                <input class="modal-input" id="manualUpiRefInput" placeholder="12-digit UPI UTR / Ref #" style="flex:1;min-width:150px;height:32px;" />
+                <button type="button" class="btn-sm-success" id="submitManualUpiBtn">Submit UTR</button>
+              </div>`;
+            document.getElementById("submitManualUpiBtn").addEventListener("click", async () => {
+              const ref = document.getElementById("manualUpiRefInput").value.trim();
+              if (ref.length < 6) { toast("Enter a valid UPI UTR / reference number", "error"); return; }
+              if (isCloud && window.VelaCloud) await window.VelaCloud.requestManualPlanUpgrade(selPlan, selCycle, selCur, label, ref);
+              closeModal();
+              toast("UPI reference submitted! Founder Admin will activate your plan shortly.", "success", 5000);
+            });
+          }
           return;
         }
 
@@ -2281,6 +2309,38 @@
         copyLink("client portal", `portal/${cli.portalSlug || cli.id}`);
         return;
       }
+      const waPortal = target.closest("[data-wa-portal]");
+      if (waPortal) {
+        const cli = getClient(waPortal.dataset.waPortal);
+        const pUrl = `${window.location.origin}${window.location.pathname}?portal=${encodeURIComponent(cli.portalSlug || cli.id)}`;
+        openReminderModal({
+          client: cli,
+          subject: `${data.settings.studioName} — Your Client Portal Link`,
+          body: `Hi ${cli.name},\n\nHere is your live ${data.settings.studioName} Client Portal link to track milestones, approve deliverables, and view invoices:\n${pUrl}\n\nLooking forward to your feedback!`
+        });
+        return;
+      }
+      if (target.closest("[data-load-starter]")) {
+        if (isCloud && window.VelaCloud) {
+          toast("Adding starter client & project to your Cloud workspace…", "info");
+          const ok = await window.VelaCloud.loadStarterSamplesToCloud(window.VELA_SEED_DATA);
+          const sbSession = await window.VelaCloud.getSession();
+          if (ok && sbSession && sbSession.user) {
+            const fresh = await window.VelaCloud.loadWorkspace(sbSession.user);
+            if (fresh) { data = fresh; ensureSettings(data); saveData(); renderShell(); toast("Starter sample added to Cloud!", "success"); }
+          } else {
+            toast("Could not load starter sample right now", "error");
+          }
+        } else {
+          const s = clone(window.VELA_SEED_DATA);
+          if (!data.clients.length && s.clients[0]) data.clients.push(s.clients[0]);
+          if (!data.projects.length && s.projects[0]) data.projects.push(s.projects[0]);
+          if (!data.deliverables.length && s.deliverables[0]) data.deliverables.push(s.deliverables[0]);
+          if (!data.invoices.length && s.invoices[0]) data.invoices.push(s.invoices[0]);
+          saveData(); renderShell(); toast("Starter templates loaded!", "success");
+        }
+        return;
+      }
       const cpDel = target.closest("[data-copy-del]");
       if (cpDel) { copyLink("deliverable", `deliverable/${cpDel.dataset.copyDel}`); return; }
     });
@@ -2426,6 +2486,93 @@
     return true;
   }
 
+  async function openPublicTalent(talentId) {
+    let payload = null;
+    if (window.VelaCloud && window.VelaCloud.isConfigured() && /^[0-9a-f-]{36}$/i.test(talentId)) {
+      payload = await window.VelaCloud.fetchPublicTalent(talentId);
+    }
+    if (!payload && window.WORKSHOP_SEED) {
+      const seedTal = (window.WORKSHOP_SEED.talent || []).find((t) => t.id === talentId);
+      if (seedTal) {
+        payload = {
+          ...seedTal,
+          portfolio: window.WORKSHOP_SEED.portfolio || [],
+          services: (window.WORKSHOP_SEED.services || []).filter((s) => s.freelancerId === seedTal.id),
+          reviews: (window.WORKSHOP_SEED.reviews || []).filter((r) => r.revieweeId === seedTal.id || r.reviewerRole === "client")
+        };
+      }
+    }
+    if (!payload) {
+      toast("Public freelancer showcase not found or private.", "error", 4000);
+      return false;
+    }
+
+    if (landingEl()) landingEl().hidden = true;
+    authShell().hidden = true;
+    const r = root();
+    r.hidden = false;
+    document.title = `${payload.fullName} — Vela Workshop Showcase`;
+    const rateInr = Number(payload.hourlyRateInr) || 1500;
+    const pkgHtml = (payload.services || []).map((srv) => {
+      const p = (srv.packages && (srv.packages.standard || srv.packages.basic)) || { priceInr: 15000, days: 7, deliverables: "" };
+      return `
+        <article class="project-card" style="cursor:default;">
+          <div class="card-eyebrow">${esc(srv.category)} · ${p.days || 7} days</div>
+          <h3 class="card-title">${esc(srv.title)}</h3>
+          <p class="card-desc">${esc(srv.summary)}</p>
+          <div class="card-meta-row">
+            <strong>₹${(Number(p.priceInr) || 0).toLocaleString("en-IN")} <span style="font-weight:400;color:var(--text-muted)">(${esc(p.label || "Standard")})</span></strong>
+            <span class="trust-chip trust-chip--emerald">0% Commission</span>
+          </div>
+        </article>`;
+    }).join("") || `<div class="empty-state">Ask ${esc(payload.fullName)} for a custom package quote.</div>`;
+
+    r.innerHTML = `
+      <div style="grid-column:1 / -1;min-height:100dvh;padding:32px clamp(16px,5vw,64px);max-width:1100px;margin:0 auto;width:100%;">
+        <header style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-bottom:20px;border-bottom:1px solid var(--border);margin-bottom:24px;">
+          <a href="${esc(window.location.pathname)}" class="landing-brand">
+            <span class="brand-mark"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M4.5 18.75L12 4.25L19.5 18.75L12 14.35L4.5 18.75Z" fill="currentColor"/></svg></span>
+            <span>Vela Workshop · Talent Showcase</span>
+          </a>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            ${safeUrl(payload.introVideoUrl) ? `<a class="btn-sm-secondary" href="${esc(safeUrl(payload.introVideoUrl))}" target="_blank" rel="noopener">▶ Watch 30s Intro</a>` : ""}
+            <a class="btn-sm-primary" href="${esc(window.location.pathname)}">Hire on Vela Workshop →</a>
+          </div>
+        </header>
+
+        <section class="panel" style="margin-bottom:20px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:14px;">
+              <span class="avatar" style="width:62px;height:62px;font-size:1.1rem;">${payload.avatarUrl ? `<img src="${esc(payload.avatarUrl)}" style="width:100%;height:100%;object-fit:cover;border-radius:12px;" />` : initials(payload.fullName)}</span>
+              <div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <h1 style="margin:0;font-size:1.45rem;">${esc(payload.fullName)}</h1>
+                  ${payload.verifiedBadge ? `<span class="verified-chip">✓ Verified</span>` : ""}
+                  <span class="trust-chip">${esc(payload.niche || "Specialist")}</span>
+                </div>
+                <div style="color:var(--text-secondary);font-size:.9rem;margin-top:4px;">${esc(payload.headline)}</div>
+              </div>
+            </div>
+            <div style="text-align:right;">
+              <strong style="font-size:1.25rem;">₹${rateInr.toLocaleString("en-IN")}/hr</strong>
+              <div style="font-size:.76rem;color:var(--text-muted);">${payload.rating || "5.0"} ★ (${payload.completedProjects || 0} completed) · Replies ${esc(payload.responseTime || "~1 hr")}</div>
+            </div>
+          </div>
+          <p style="margin:14px 0;color:var(--text-secondary);line-height:1.6;">${esc(payload.bio || "")}</p>
+          <div class="tag-row">${(payload.skills || []).map((sk) => `<span class="skill-tag">${esc(sk)}</span>`).join("")}</div>
+        </section>
+
+        <h2 style="font-size:1.05rem;margin:0 0 12px;">Service Packages (0% Marketplace Fee)</h2>
+        <div class="card-grid" style="margin-bottom:24px;">${pkgHtml}</div>
+
+        <h2 style="font-size:1.05rem;margin:0 0 12px;">Verified Portfolio</h2>
+        <div class="portfolio-grid">
+          ${(payload.portfolio || []).map((pf) => `<article class="portfolio-tile"><div class="portfolio-thumb">${pf.imageUrl ? `<img src="${esc(pf.imageUrl)}" alt="" />` : `<span>Sample</span>`}</div><div style="padding:14px;"><div class="card-eyebrow">${esc(pf.category)}</div><strong>${esc(pf.title)}</strong><p style="font-size:.77rem;color:var(--text-secondary);">${esc(pf.summary)}</p></div></article>`).join("") || `<div class="empty-state">No public portfolio samples yet.</div>`}
+        </div>
+      </div>`;
+    return true;
+  }
+
   async function closeStudio() {
     if (isCloud && window.VelaCloud) {
       await window.VelaCloud.signOut();
@@ -2445,6 +2592,11 @@
 
   async function restoreSession() {
     const params = new URLSearchParams(window.location.search);
+    const talentId = params.get("talent");
+    if (talentId) {
+      const ok = await openPublicTalent(talentId);
+      if (ok) return;
+    }
     const slug = params.get("portal");
     if (slug && window.VelaCloud && window.VelaCloud.isConfigured()) {
       const ok = await openPublicPortal(slug);
@@ -2464,5 +2616,5 @@
     } catch (e) {}
   }
 
-  window.VelaStudio = { open: openStudio, close: closeStudio, restoreSession, openPublicPortal };
+  window.VelaStudio = { open: openStudio, close: closeStudio, restoreSession, openPublicPortal, openPublicTalent };
 })();
