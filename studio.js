@@ -456,9 +456,9 @@
                 <div class="rev-chart">
                   ${data.monthlyRevenueUsd
                     .map((m, i) => {
-                      const pct = Math.max(10, Math.round((m.amount / maxRev) * 100));
+                      const pct = m.amount > 0 ? Math.max(14, Math.round((m.amount / maxRev) * 100)) : 8;
                       return `
-                      <div class="rev-col ${i === data.monthlyRevenueUsd.length - 1 ? "is-latest" : ""}">
+                      <div class="rev-col ${m.amount > 0 ? "has-val" : ""} ${i === data.monthlyRevenueUsd.length - 1 ? "is-latest" : ""}" title="${esc(m.month)}: ${money(m.amount)}">
                         <div class="rev-bar-wrap">
                           <div class="rev-bar" style="height:${pct}%"><span class="rev-val">${money(m.amount)}</span></div>
                         </div>
@@ -1118,7 +1118,7 @@
           <div class="header-right">
             ${
               activePage !== "settings" && activePage !== "support" && activePage !== "admin"
-                ? `<div class="search-box">${ICONS.search}<input id="studioSearch" type="search" placeholder="Search platform…" value="${esc(searchQuery)}" aria-label="Search platform" /></div>`
+                ? `<div class="search-box">${ICONS.search}<input id="studioSearch" type="search" placeholder="Search platform…" value="${esc(searchQuery)}" aria-label="Search platform" /><button type="button" class="kbd-trigger" id="cmdkTrigger" title="Command Palette (Ctrl+K)">⌘K</button></div>`
                 : ""
             }
             ${ws && !publicPortalSlug ? ws.renderNotificationBell(ctx) : ""}
@@ -1827,8 +1827,9 @@
             </div>
           </div>
           <div style="text-align:right">
+            ${inv.status === "Paid" ? `<div class="inv-paid-stamp" style="margin-bottom:4px;">PAID ✓</div>` : ""}
             <div style="font-weight:700;font-size:.95rem">${esc(inv.number)}</div>
-            <div style="font-size:.76rem;color:#71717a">Status: ${esc(inv.status)}</div>
+            <div style="font-size:.74rem;color:#71717a">Status: ${esc(inv.status)} · 0% Platform Fee</div>
           </div>
         </div>
         <div style="display:flex;justify-content:space-between;gap:12px;font-size:.8rem;margin-bottom:14px;">
@@ -1861,6 +1862,63 @@
     `);
 
     document.getElementById("printInvBtn").addEventListener("click", () => window.print());
+  }
+
+  function openCommandPalette() {
+    if (!data || publicPortalSlug) return;
+    const cmds = [
+      { label: "Go to Overview Dashboard", hint: "Workspace", run: () => { activePage = "overview"; renderShell(); } },
+      { label: "Find Work (0-Connects Jobs)", hint: "Marketplace", run: () => { activePage = "jobs"; renderShell(); } },
+      { label: "View Proposals & Bids", hint: "Marketplace", run: () => { activePage = "proposals"; renderShell(); } },
+      { label: "Browse Talent & Service Packages", hint: "Marketplace", run: () => { activePage = "services"; renderShell(); } },
+      { label: "Open Messages", hint: "1-to-1 Chat", run: () => { activePage = "messages"; renderShell(); } },
+      { label: "Open Projects & Hourly Work Diary", hint: "Workspace", run: () => { activePage = "projects"; renderShell(); } },
+      { label: "Open Invoices & UPI Payments", hint: "Billing", run: () => { activePage = "invoices"; renderShell(); } },
+      { label: "+ Create New Project", hint: "Action", run: () => openNewProjectModal() },
+      { label: "+ Create Invoice", hint: "Action", run: () => openNewInvoiceModal() },
+      { label: "+ Upload Deliverable", hint: "Action", run: () => openNewDeliverableModal() },
+      { label: roleMode === "client" ? "Switch to Freelancer Studio" : "Switch to Client Preview Mode", hint: "Role", run: () => { roleMode = roleMode === "client" ? "freelancer" : "client"; if (roleMode === "client" && !previewClientId && data.clients[0]) previewClientId = data.clients[0].id; renderShell(); } },
+      { label: "Toggle Light / Dark Theme", hint: "Appearance", run: () => { if (window.VelaUI) { window.VelaUI.setTheme(window.VelaUI.getTheme() === "dark" ? "light" : "dark"); renderShell(); } } },
+      ...data.projects.slice(0, 6).map((p) => ({ label: `Open Project: ${p.title}`, hint: p.status, run: () => openProjectDrawer(p.id) }))
+    ];
+
+    showModal(`
+      <div class="modal-head">
+        <div><div class="card-eyebrow">Quick Launcher · Ctrl/⌘ + K</div><h2>Command Palette</h2></div>
+        <button class="modal-close" data-close-modal aria-label="Close">${ICONS.close}</button>
+      </div>
+      <input class="modal-input" id="cmdkInput" type="search" placeholder="Type a command, tab, or project name…" autofocus />
+      <div class="cmdk-list" id="cmdkList"></div>
+    `);
+
+    const listEl = document.getElementById("cmdkList");
+    const inpEl = document.getElementById("cmdkInput");
+    let visibleCmds = cmds;
+    const drawList = (q) => {
+      const low = q.trim().toLowerCase();
+      visibleCmds = low ? cmds.filter((c) => c.label.toLowerCase().includes(low) || c.hint.toLowerCase().includes(low)) : cmds;
+      listEl.innerHTML = visibleCmds.length
+        ? visibleCmds.map((c, idx) => `<button type="button" class="cmdk-item" data-cmdk-idx="${idx}"><strong>${esc(c.label)}</strong><span>${esc(c.hint)}</span></button>`).join("")
+        : `<div style="font-size:.82rem;color:var(--text-muted);padding:14px 4px;">No matching commands.</div>`;
+    };
+    drawList("");
+    if (inpEl) {
+      inpEl.focus();
+      inpEl.addEventListener("input", () => drawList(inpEl.value));
+      inpEl.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" && visibleCmds[0]) {
+          ev.preventDefault();
+          closeModal();
+          visibleCmds[0].run();
+        }
+      });
+    }
+    listEl.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-cmdk-idx]");
+      if (!btn) return;
+      const item = visibleCmds[Number(btn.dataset.cmdkIdx)];
+      if (item) { closeModal(); item.run(); }
+    });
   }
 
   function openNewProjectModal() {
@@ -2471,6 +2529,8 @@
       const viewInv = target.closest("[data-view-inv]");
       if (viewInv) { openInvoiceModal(viewInv.dataset.viewInv); return; }
 
+      if (target.closest("#cmdkTrigger")) { openCommandPalette(); return; }
+
       const cpPortal = target.closest("[data-copy-portal]");
       if (cpPortal) {
         const cli = getClient(cpPortal.dataset.copyPortal);
@@ -2550,6 +2610,11 @@
     });
 
     document.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === "k" && root() && !root().hidden) {
+        e.preventDefault();
+        openCommandPalette();
+        return;
+      }
       if (e.key === "Escape" && modalRoot().innerHTML) closeModal();
     });
   }
@@ -2691,63 +2756,99 @@
     r.hidden = false;
     document.title = `${payload.fullName} — Vela Workshop Showcase`;
     const rateInr = Number(payload.hourlyRateInr) || 1500;
-    const pkgHtml = (payload.services || []).map((srv) => {
-      const p = (srv.packages && (srv.packages.standard || srv.packages.basic)) || { priceInr: 15000, days: 7, deliverables: "" };
-      return `
+    const selectedTiers = {};
+
+    const drawShowcase = () => {
+      const pkgHtml = (payload.services || []).map((srv) => {
+        const pkgs = srv.packages || {};
+        const tKey = selectedTiers[srv.id] || (pkgs.standard ? "standard" : "basic");
+        const p = pkgs[tKey] || { priceInr: 15000, days: 7, deliverables: "" };
+        return `
+          <article class="project-card" style="cursor:default;">
+            <div class="card-eyebrow">${esc(srv.category)} · ${p.days || 7} days</div>
+            <h3 class="card-title">${esc(srv.title)}</h3>
+            <p class="card-desc">${esc(srv.summary)}</p>
+            <div class="tier-grid">
+              ${["basic", "standard", "premium"].filter((k) => pkgs[k]).map((k) => `
+                <button type="button" class="tier-box ${tKey === k ? "is-selected" : ""}" data-pub-tier="${esc(srv.id)}:${k}">
+                  <span>${esc(pkgs[k].label || k)}</span>
+                  <strong>₹${(Number(pkgs[k].priceInr) || 0).toLocaleString("en-IN")}</strong>
+                  <small>${pkgs[k].days}d</small>
+                </button>`).join("")}
+            </div>
+            ${p.deliverables ? `<div style="font-size:.78rem;color:var(--text-secondary);padding:9px 11px;border-radius:10px;background:var(--surface);border:1px solid var(--border);">${esc(p.deliverables)}</div>` : ""}
+            <div class="card-meta-row">
+              <strong>₹${(Number(p.priceInr) || 0).toLocaleString("en-IN")} <span style="font-weight:400;color:var(--text-muted)">(${esc(p.label || tKey)})</span></strong>
+              <span class="trust-chip trust-chip--emerald">0% Commission</span>
+            </div>
+          </article>`;
+      }).join("") || `<div class="empty-state">Ask ${esc(payload.fullName)} for a custom package quote.</div>`;
+
+      const revHtml = (payload.reviews || []).map((rv) => `
         <article class="project-card" style="cursor:default;">
-          <div class="card-eyebrow">${esc(srv.category)} · ${p.days || 7} days</div>
-          <h3 class="card-title">${esc(srv.title)}</h3>
-          <p class="card-desc">${esc(srv.summary)}</p>
-          <div class="card-meta-row">
-            <strong>₹${(Number(p.priceInr) || 0).toLocaleString("en-IN")} <span style="font-weight:400;color:var(--text-muted)">(${esc(p.label || "Standard")})</span></strong>
-            <span class="trust-chip trust-chip--emerald">0% Commission</span>
+          <div class="card-head-row">
+            <div><div class="card-eyebrow">${esc(rv.projectTitle || "Verified Project")}</div><strong>${esc(rv.reviewerName || "Client")}</strong></div>
+            <span class="stars">${"★".repeat(Math.max(1, Math.min(5, Math.round(rv.rating || 5))))}</span>
           </div>
-        </article>`;
-    }).join("") || `<div class="empty-state">Ask ${esc(payload.fullName)} for a custom package quote.</div>`;
+          <p class="card-desc" style="-webkit-line-clamp:4;">"${esc(rv.comment)}"</p>
+          <div class="card-meta-row"><span>${esc(rv.createdAt || "")}</span><span class="verified-chip">✓ Verified Work</span></div>
+        </article>`).join("");
 
-    r.innerHTML = `
-      <div style="grid-column:1 / -1;min-height:100dvh;padding:32px clamp(16px,5vw,64px);max-width:1100px;margin:0 auto;width:100%;">
-        <header style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-bottom:20px;border-bottom:1px solid var(--border);margin-bottom:24px;">
-          <a href="${esc(window.location.pathname)}" class="landing-brand">
-            <span class="brand-mark"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M4.5 18.75L12 4.25L19.5 18.75L12 14.35L4.5 18.75Z" fill="currentColor"/></svg></span>
-            <span>Vela Workshop · Talent Showcase</span>
-          </a>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            ${safeUrl(payload.introVideoUrl) ? `<a class="btn-sm-secondary" href="${esc(safeUrl(payload.introVideoUrl))}" target="_blank" rel="noopener">▶ Watch 30s Intro</a>` : ""}
-            <a class="btn-sm-primary" href="${esc(window.location.pathname)}">Hire on Vela Workshop →</a>
-          </div>
-        </header>
+      r.innerHTML = `
+        <div style="grid-column:1 / -1;min-height:100dvh;padding:32px clamp(16px,5vw,64px);max-width:1100px;margin:0 auto;width:100%;">
+          <header style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-bottom:20px;border-bottom:1px solid var(--border);margin-bottom:24px;">
+            <a href="${esc(window.location.pathname)}" class="landing-brand">
+              <span class="brand-mark"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M4.5 18.75L12 4.25L19.5 18.75L12 14.35L4.5 18.75Z" fill="currentColor"/></svg></span>
+              <span>Vela Workshop · Talent Showcase</span>
+            </a>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              ${safeUrl(payload.introVideoUrl) ? `<a class="btn-sm-secondary" href="${esc(safeUrl(payload.introVideoUrl))}" target="_blank" rel="noopener">▶ Watch 30s Intro</a>` : ""}
+              <a class="btn-sm-primary" href="${esc(window.location.pathname)}">Hire on Vela Workshop →</a>
+            </div>
+          </header>
 
-        <section class="panel" style="margin-bottom:20px;">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;">
-            <div style="display:flex;align-items:center;gap:14px;">
-              <span class="avatar" style="width:62px;height:62px;font-size:1.1rem;">${payload.avatarUrl ? `<img src="${esc(payload.avatarUrl)}" style="width:100%;height:100%;object-fit:cover;border-radius:12px;" />` : initials(payload.fullName)}</span>
-              <div>
-                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                  <h1 style="margin:0;font-size:1.45rem;">${esc(payload.fullName)}</h1>
-                  ${payload.verifiedBadge ? `<span class="verified-chip">✓ Verified</span>` : ""}
-                  <span class="trust-chip">${esc(payload.niche || "Specialist")}</span>
+          <section class="panel" style="margin-bottom:20px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;">
+              <div style="display:flex;align-items:center;gap:14px;">
+                <span class="avatar" style="width:62px;height:62px;font-size:1.1rem;">${payload.avatarUrl ? `<img src="${esc(payload.avatarUrl)}" style="width:100%;height:100%;object-fit:cover;border-radius:12px;" />` : initials(payload.fullName)}</span>
+                <div>
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <h1 style="margin:0;font-size:1.45rem;">${esc(payload.fullName)}</h1>
+                    ${payload.verifiedBadge ? `<span class="verified-chip">✓ Verified</span>` : ""}
+                    <span class="trust-chip">${esc(payload.niche || "Specialist")}</span>
+                  </div>
+                  <div style="color:var(--text-secondary);font-size:.9rem;margin-top:4px;">${esc(payload.headline)}</div>
                 </div>
-                <div style="color:var(--text-secondary);font-size:.9rem;margin-top:4px;">${esc(payload.headline)}</div>
+              </div>
+              <div style="text-align:right;">
+                <strong style="font-size:1.25rem;">₹${rateInr.toLocaleString("en-IN")}/hr</strong>
+                <div style="font-size:.76rem;color:var(--text-muted);">${payload.rating || "5.0"} ★ (${payload.completedProjects || 0} completed) · Replies ${esc(payload.responseTime || "~1 hr")}</div>
               </div>
             </div>
-            <div style="text-align:right;">
-              <strong style="font-size:1.25rem;">₹${rateInr.toLocaleString("en-IN")}/hr</strong>
-              <div style="font-size:.76rem;color:var(--text-muted);">${payload.rating || "5.0"} ★ (${payload.completedProjects || 0} completed) · Replies ${esc(payload.responseTime || "~1 hr")}</div>
-            </div>
+            <p style="margin:14px 0;color:var(--text-secondary);line-height:1.6;">${esc(payload.bio || "")}</p>
+            <div class="tag-row">${(payload.skills || []).map((sk) => `<span class="skill-tag">${esc(sk)}</span>`).join("")}</div>
+          </section>
+
+          <h2 style="font-size:1.05rem;margin:0 0 12px;">Service Packages (0% Marketplace Fee)</h2>
+          <div class="card-grid" style="margin-bottom:24px;">${pkgHtml}</div>
+
+          <h2 style="font-size:1.05rem;margin:0 0 12px;">Verified Portfolio</h2>
+          <div class="portfolio-grid" style="margin-bottom:24px;">
+            ${(payload.portfolio || []).map((pf) => `<article class="portfolio-tile"><div class="portfolio-thumb">${pf.imageUrl ? `<img src="${esc(pf.imageUrl)}" alt="" />` : `<span>Sample</span>`}</div><div style="padding:14px;"><div class="card-eyebrow">${esc(pf.category)}</div><strong>${esc(pf.title)}</strong><p style="font-size:.77rem;color:var(--text-secondary);">${esc(pf.summary)}</p></div></article>`).join("") || `<div class="empty-state">No public portfolio samples yet.</div>`}
           </div>
-          <p style="margin:14px 0;color:var(--text-secondary);line-height:1.6;">${esc(payload.bio || "")}</p>
-          <div class="tag-row">${(payload.skills || []).map((sk) => `<span class="skill-tag">${esc(sk)}</span>`).join("")}</div>
-        </section>
 
-        <h2 style="font-size:1.05rem;margin:0 0 12px;">Service Packages (0% Marketplace Fee)</h2>
-        <div class="card-grid" style="margin-bottom:24px;">${pkgHtml}</div>
+          ${revHtml ? `<h2 style="font-size:1.05rem;margin:0 0 12px;">Verified Client Reviews (${(payload.reviews || []).length})</h2><div class="card-grid">${revHtml}</div>` : ""}
+        </div>`;
 
-        <h2 style="font-size:1.05rem;margin:0 0 12px;">Verified Portfolio</h2>
-        <div class="portfolio-grid">
-          ${(payload.portfolio || []).map((pf) => `<article class="portfolio-tile"><div class="portfolio-thumb">${pf.imageUrl ? `<img src="${esc(pf.imageUrl)}" alt="" />` : `<span>Sample</span>`}</div><div style="padding:14px;"><div class="card-eyebrow">${esc(pf.category)}</div><strong>${esc(pf.title)}</strong><p style="font-size:.77rem;color:var(--text-secondary);">${esc(pf.summary)}</p></div></article>`).join("") || `<div class="empty-state">No public portfolio samples yet.</div>`}
-        </div>
-      </div>`;
+      r.querySelectorAll("[data-pub-tier]").forEach((btn) =>
+        btn.addEventListener("click", () => {
+          const [sid, k] = btn.dataset.pubTier.split(":");
+          selectedTiers[sid] = k;
+          drawShowcase();
+        })
+      );
+    };
+    drawShowcase();
     return true;
   }
 

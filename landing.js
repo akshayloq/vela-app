@@ -12,16 +12,19 @@
   let billingCycle = "monthly"; // "monthly" | "yearly"
   let priceCurrency = "INR"; // "INR" | "USD"
   let calcMonthlyInr = 60000;
+  let activePreviewTab = "jobs"; // "jobs" | "approvals" | "diary"
 
   const CHECK_SVG = `<svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M3 8.3l3.1 3.1L13 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
-  function formatPlanPrice(usdMonthly) {
-    if (usdMonthly === 0) return priceCurrency === "INR" ? "₹0" : "$0";
-    const discounted = billingCycle === "yearly" ? Math.round(usdMonthly * 0.8) : usdMonthly;
-    if (priceCurrency === "INR") {
-      return `₹${(discounted * 84).toLocaleString("en-IN")}`;
-    }
-    return `$${discounted}`;
+  const PLAN_PRICING = {
+    starter: { monthly: { INR: "₹0", USD: "$0" }, yearly: { INR: "₹0", USD: "$0" } },
+    pro: { monthly: { INR: "₹1,599", USD: "$19" }, yearly: { INR: "₹1,279", USD: "$15" } },
+    agency: { monthly: { INR: "₹4,116", USD: "$49" }, yearly: { INR: "₹3,293", USD: "$39" } }
+  };
+
+  function formatPlanPrice(planId) {
+    const row = PLAN_PRICING[planId] || PLAN_PRICING.starter;
+    return row[billingCycle][priceCurrency];
   }
 
   function renderLanding() {
@@ -135,9 +138,77 @@
             </div>
             <div class="lp-float-stats">
               <div class="lp-float-stat"><span>Progress</span><strong>75%</strong></div>
-              <div class="lp-float-stat"><span>Collected</span><strong>$3,250</strong></div>
-              <div class="lp-float-stat"><span>Review</span><strong>1 Ready</strong></div>
+              <div class="lp-float-stat"><span>Collected</span><strong>₹2,73,000</strong></div>
+              <div class="lp-float-stat"><span>Commission</span><strong>0% Fee</strong></div>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="lp-proof-bar" aria-label="Platform highlights">
+        <span>✓ 0 Connects Tax — Free to Apply</span>
+        <span>✓ 0% Fee on Pro Studios</span>
+        <span>✓ Instant GPay / PhonePe UPI + Cards</span>
+        <span>✓ Anti-Spam Max-Bids Cap</span>
+      </div>
+
+      <section class="landing-section" id="lpShowcase" style="padding-bottom:10px;">
+        <div class="lp-sec-head" style="margin-bottom:28px;">
+          <div class="lp-sec-kicker">Interactive Product Preview</div>
+          <h2>One calm studio replacing 4 clunky tools.</h2>
+        </div>
+        <div class="lp-browser-frame">
+          <div class="lp-browser-bar">
+            <div style="display:flex;align-items:center;gap:12px;">
+              <div class="lp-dots"><span></span><span></span><span></span></div>
+              <span style="font-size:.76rem;color:var(--text-muted);font-weight:500;">vela-workshop.app/workspace</span>
+            </div>
+            <div class="lp-bill-toggle" role="tablist" aria-label="Workspace preview tabs">
+              <button type="button" class="${activePreviewTab === "jobs" ? "is-active" : ""}" data-lp-preview="jobs">0-Connects Jobs</button>
+              <button type="button" class="${activePreviewTab === "approvals" ? "is-active" : ""}" data-lp-preview="approvals">Client Approvals</button>
+              <button type="button" class="${activePreviewTab === "diary" ? "is-active" : ""}" data-lp-preview="diary">Work Diary &amp; UPI</button>
+            </div>
+          </div>
+          <div class="lp-preview-body">
+            ${
+              activePreviewTab === "jobs"
+                ? `<div>
+                     <span class="lp-float-pill" style="display:inline-block;margin-bottom:10px;">0 Connects Required · Free Bid</span>
+                     <h3 style="margin:0 0 8px;font-size:1.35rem;">SaaS Dashboard &amp; Website Redesign</h3>
+                     <p style="margin:0 0 16px;color:var(--text-secondary);font-size:.88rem;line-height:1.6;">Nori Labs · 94% Client Hire Rate · Verified Payment ✓. Capped at 10 proposals so real specialists never compete against 100 copy-paste bots.</p>
+                     <button type="button" class="btn-sm-primary" data-lp-demo>Try Job Marketplace live →</button>
+                   </div>
+                   <div class="lp-preview-card">
+                     <div style="font-size:.74rem;color:var(--text-muted);margin-bottom:6px;">Your Earnings Breakdown (Pro Studio)</div>
+                     <strong style="font-size:1.5rem;display:block;margin-bottom:6px;">Keep ₹65,000 (100%)</strong>
+                     <div style="font-size:.8rem;color:var(--accent-success);">Saves ~₹9,900 vs Upwork (15% + Connects)</div>
+                   </div>`
+                : activePreviewTab === "approvals"
+                ? `<div>
+                     <span class="lp-float-pill" style="display:inline-block;margin-bottom:10px;">Client Portal · No Client Login Needed</span>
+                     <h3 style="margin:0 0 8px;font-size:1.35rem;">One shareable link for files, sign-off &amp; contracts</h3>
+                     <p style="margin:0 0 16px;color:var(--text-secondary);font-size:.88rem;line-height:1.6;">Upload Figma links, Reel cuts or packaging previews with version tags. Clients approve or request revisions in one tap alongside dual-signed Escrow agreements.</p>
+                     <button type="button" class="btn-sm-primary" data-lp-demo>Open Client Preview Mode →</button>
+                   </div>
+                   <div class="lp-preview-card">
+                     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                       <strong>Homepage Hero UI · v1.4</strong>
+                       <span class="lp-float-pill">Approved ✓</span>
+                     </div>
+                     <div style="font-size:.78rem;color:var(--text-secondary);">🛡 Escrow Agreement signed Dec 26 · +₹8,000 scope change approved</div>
+                   </div>`
+                : `<div>
+                     <span class="lp-float-pill" style="display:inline-block;margin-bottom:10px;">India-First Billing</span>
+                     <h3 style="margin:0 0 8px;font-size:1.35rem;">Log hourly work sessions &amp; bill on WhatsApp UPI</h3>
+                     <p style="margin:0 0 16px;color:var(--text-secondary);font-size:.88rem;line-height:1.6;">Track hours worked per project with transparent work memos, convert unbilled hours into a GST-ready invoice in 1 click, and send a direct GPay/PhonePe UPI link.</p>
+                     <button type="button" class="btn-sm-primary" data-lp-demo>Open Work Diary Demo →</button>
+                   </div>
+                   <div class="lp-preview-card">
+                     <div style="font-size:.76rem;color:var(--text-muted);margin-bottom:6px;">Unbilled Work Diary · Reels Pack</div>
+                     <strong style="font-size:1.35rem;display:block;margin-bottom:6px;">5.5 hrs = ₹6,600</strong>
+                     <div style="font-size:.78rem;color:var(--accent-amber);">1-Click Bill → Print PDF + Pay UPI Deep Link</div>
+                   </div>`
+            }
           </div>
         </div>
       </section>
@@ -295,7 +366,7 @@
                 <p class="lp-plan-desc">${pl.desc}</p>
               </div>
               <div class="lp-price">
-                <strong>${formatPlanPrice(pl.usd)}</strong>
+                <strong>${formatPlanPrice(pl.id)}</strong>
                 <span>${pl.usd === 0 ? "/ forever" : billingCycle === "yearly" ? "/ mo, billed yearly" : "/ month"}</span>
               </div>
               <ul class="lp-plan-features">
@@ -438,6 +509,12 @@
     const curBtn = t.closest("[data-pcur]");
     if (curBtn) {
       priceCurrency = curBtn.dataset.pcur;
+      renderLanding();
+      return;
+    }
+    const prevBtn = t.closest("[data-lp-preview]");
+    if (prevBtn) {
+      activePreviewTab = prevBtn.dataset.lpPreview;
       renderLanding();
       return;
     }
