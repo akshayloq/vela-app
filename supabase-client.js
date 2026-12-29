@@ -266,18 +266,18 @@
       txRes, repRes, blkRes, supRes, pfRes, talentRes, dmRes, subsRes, timeRes, membersRes
     ] = await Promise.all([
       sb.from("clients").select("*").eq("studio_id", studio.id).order("created_at", { ascending: false }),
-      sb.from("projects").select("*").eq("studio_id", studio.id).order("created_at", { ascending: false }),
+      sb.from("projects").select("*").or(`studio_id.eq.${studio.id},freelancer_user_id.eq.${user.id},client_user_id.eq.${user.id}`).order("created_at", { ascending: false }),
       sb.from("milestones").select("*").order("sort_order", { ascending: true }),
-      sb.from("deliverables").select("*").eq("studio_id", studio.id).order("updated_at", { ascending: false }),
+      sb.from("deliverables").select("*").order("updated_at", { ascending: false }),
       sb.from("messages").select("*").order("created_at", { ascending: true }),
-      sb.from("invoices").select("*").eq("studio_id", studio.id).order("created_at", { ascending: false }),
+      sb.from("invoices").select("*").order("created_at", { ascending: false }),
       sb.from("activity_logs").select("*").eq("studio_id", studio.id).order("created_at", { ascending: false }).limit(10),
       sb.from("jobs").select("*").order("created_at", { ascending: false }),
       sb.from("saved_jobs").select("job_id").eq("user_id", user.id),
       sb.from("proposals").select("*").order("created_at", { ascending: false }),
       sb.from("services").select("*").order("created_at", { ascending: false }),
       sb.from("project_tasks").select("*").order("created_at", { ascending: false }),
-      sb.from("contracts").select("*").eq("studio_id", studio.id).order("created_at", { ascending: false }),
+      sb.from("contracts").select("*").order("created_at", { ascending: false }),
       sb.from("reviews").select("*").order("created_at", { ascending: false }),
       sb.from("notifications").select("*").eq("user_id", user.id).order("created_at", { ascending: false }).limit(20),
       sb.from("transactions").select("*").eq("owner_id", user.id).order("created_at", { ascending: false }),
@@ -288,11 +288,16 @@
       sb.from("profiles").select("*").order("created_at", { ascending: false }),
       sb.from("direct_messages").select("*").order("created_at", { ascending: true }),
       sb.from("subscriptions").select("*").eq("owner_id", user.id).order("created_at", { ascending: false }),
-      sb.from("time_logs").select("*").eq("studio_id", studio.id).order("work_date", { ascending: false }),
+      sb.from("time_logs").select("*").order("work_date", { ascending: false }),
       sb.from("studio_members").select("*").eq("studio_id", studio.id).neq("status", "revoked").order("created_at", { ascending: true })
     ]);
 
     const projectIds = new Set((projectsRes.data || []).map((p) => p.id));
+    const scopeItem = (row) => row.studio_id === studio.id || (row.project_id && projectIds.has(row.project_id));
+    const scopedDeliverables = (delRes.data || []).filter(scopeItem);
+    const scopedInvoices = (invRes.data || []).filter(scopeItem);
+    const scopedContracts = (ctrRes.data || []).filter(scopeItem);
+    const scopedTimeLogs = (timeRes.data || []).filter(scopeItem);
     const milestonesByPrj = {};
     (milestonesRes.data || []).forEach((m) => {
       if (!projectIds.has(m.project_id)) return;
@@ -312,7 +317,7 @@
     });
 
     const taxRate = Number(studio.tax_rate) || 0;
-    const invoicesRaw = invRes.data || [];
+    const invoicesRaw = scopedInvoices;
     const savedSet = new Set((savedRes.data || []).map((s) => s.job_id));
 
     // Group DMs into threads cleanly
@@ -414,7 +419,7 @@
         id: t.id, projectId: t.project_id, title: t.title, assignee: t.assignee,
         priority: t.priority, dueDate: t.due_date || "", status: t.status
       })),
-      contracts: (ctrRes.data || []).map((c) => ({
+      contracts: scopedContracts.map((c) => ({
         id: c.id, projectId: c.project_id, title: c.title, terms: c.terms,
         amountInr: Number(c.amount_inr) || 0, escrowProtected: c.escrow_protected !== false,
         signedByFreelancer: c.signed_by_freelancer,
@@ -423,7 +428,7 @@
         changeRequestInr: Number(c.change_request_inr) || 0,
         changeRequestStatus: c.change_request_status || "None"
       })),
-      timeLogs: (timeRes.data || []).map((tl) => ({
+      timeLogs: scopedTimeLogs.map((tl) => ({
         id: tl.id, projectId: tl.project_id, loggedBy: tl.logged_by,
         workDate: tl.work_date, hours: Number(tl.hours) || 0,
         hourlyRateInr: Number(tl.hourly_rate_inr) || 1500,
@@ -471,6 +476,24 @@
     const trialActive = studio.plan === "starter" && trialEndsAt && new Date(trialEndsAt).getTime() > Date.now();
     const effectivePlan = (studio.plan === "agency" || studio.plan === "pro") ? studio.plan : (trialActive ? "pro" : "starter");
 
+    const ownClients = (clientsRes.data || []).map((c) => ({
+      id: c.id, portalSlug: c.portal_slug, name: c.name, company: c.company,
+      email: c.email, phone: c.phone || "", color: c.color || "amber", joined: c.joined
+    }));
+    const clientIdsSeen = new Set(ownClients.map((c) => c.id));
+    (projectsRes.data || []).forEach((p) => {
+      if (p.client_id && !clientIdsSeen.has(p.client_id)) {
+        clientIdsSeen.add(p.client_id);
+        const partnerId = p.client_user_id === user.id ? p.freelancer_user_id : p.client_user_id;
+        const prof = (talentRes.data || []).find((pr) => pr.id === partnerId);
+        ownClients.push({
+          id: p.client_id, portalSlug: "", name: (prof && prof.full_name) || "Marketplace Partner",
+          company: (prof && (prof.company_name || prof.full_name)) || "Connected Contract",
+          email: (prof && prof.email) || "", phone: "", color: "emerald", joined: String(p.created_at || "").slice(0, 10), isSharedCounterpart: true
+        });
+      }
+    });
+
     return {
       currency: studio.currency || "INR",
       exchangeRates: window.VELA_SEED_DATA.exchangeRates,
@@ -493,21 +516,21 @@
         apiKey: activeStudioRole === "owner" ? (studio.api_key || "") : "",
         workspaceRole: activeStudioRole,
         activeStudioId: studio.id,
+        userId: user.id,
         availableStudios,
         supabaseUrl: getKeys().url,
         supabaseAnonKey: getKeys().key
       },
       monthlyRevenueUsd: buildMonthlyRevenue(invoicesRaw, taxRate),
-      clients: (clientsRes.data || []).map((c) => ({
-        id: c.id, portalSlug: c.portal_slug, name: c.name, company: c.company,
-        email: c.email, phone: c.phone || "", color: c.color || "amber", joined: c.joined
-      })),
+      clients: ownClients,
       projects: (projectsRes.data || []).map((p) => ({
-        id: p.id, clientId: p.client_id, title: p.title, category: p.category,
+        id: p.id, studioId: p.studio_id, clientId: p.client_id, title: p.title, category: p.category,
         status: p.status, dueDate: p.due_date, budgetUsd: Number(p.budget_usd) || 0,
-        description: p.description || "", milestones: milestonesByPrj[p.id] || [], messages: msgsByPrj[p.id] || []
+        description: p.description || "",
+        freelancerUserId: p.freelancer_user_id || "", clientUserId: p.client_user_id || "", hiredVia: p.hired_via || "direct",
+        milestones: milestonesByPrj[p.id] || [], messages: msgsByPrj[p.id] || []
       })),
-      deliverables: (delRes.data || []).map((d) => ({
+      deliverables: scopedDeliverables.map((d) => ({
         id: d.id, projectId: d.project_id, title: d.title, version: d.version,
         type: d.file_type || "Preview", accent: d.accent || "amber",
         previewUrl: d.preview_url || "", externalUrl: d.external_url || "",
@@ -590,7 +613,13 @@
   async function addNotification(userId, kind, title, body, linkTab) {
     const sb = getClient();
     if (!sb) return;
-    await sb.from("notifications").insert({ user_id: userId || activeUserId, kind, title, body, link_tab: linkTab || "overview" });
+    if (userId && userId !== activeUserId) {
+      await sb.rpc("notify_marketplace_user", {
+        p_target_user_id: userId, p_kind: kind, p_title: title, p_body: body, p_link_tab: linkTab || "overview"
+      });
+      return;
+    }
+    await sb.from("notifications").insert({ user_id: activeUserId, kind, title, body, link_tab: linkTab || "overview" });
   }
 
   async function markAllNotificationsRead() {
@@ -1105,6 +1134,34 @@
     }
   }
 
+  async function acceptProposalAndHire(proposalId) {
+    const sb = getClient();
+    if (!sb || !proposalId) return { ok: false, error: "Not connected" };
+    const { data, error } = await sb.rpc("accept_proposal_and_hire", { p_proposal_id: proposalId });
+    if (error) return { ok: false, error: error.message };
+    return data || { ok: false, error: "Could not accept proposal" };
+  }
+
+  async function orderServiceAndHire(serviceId, tier, totalInr, brief) {
+    const sb = getClient();
+    if (!sb || !serviceId) return { ok: false, error: "Not connected" };
+    const { data, error } = await sb.rpc("order_service_and_hire", {
+      p_service_id: serviceId, p_tier: tier || "standard", p_total_inr: Number(totalInr) || 15000, p_brief: brief || ""
+    });
+    if (error) return { ok: false, error: error.message };
+    return data || { ok: false, error: "Could not book service" };
+  }
+
+  async function inviteTalentToJob(freelancerId, jobId, note) {
+    const sb = getClient();
+    if (!sb || !freelancerId || !jobId) return { ok: false, error: "Not connected" };
+    const { data, error } = await sb.rpc("invite_talent_to_job", {
+      p_freelancer_id: freelancerId, p_job_id: jobId, p_note: note || ""
+    });
+    if (error) return { ok: false, error: error.message };
+    return data || { ok: false, error: "Could not send invite" };
+  }
+
   window.VelaCloud = {
     getKeys, saveKeys, isConfigured, getEnabledProviders, getSession, signUp, resendVerification,
     refreshUser, invokeCheckout, signIn, signInOAuth, resetPassword, signOut, loadWorkspace,
@@ -1118,6 +1175,7 @@
     uploadAssetFile, fetchPublicPortal, fetchPublicTalent, loadStarterSamplesToCloud,
     requestManualPlanUpgrade, publicReviewDeliverable, publicSignContract, publicPostMessage,
     switchStudioWorkspace, startProTrial, inviteTeamMember, updateTeamMemberRole,
-    removeTeamMember, regenerateApiKey, fetchAgencyPortal, triggerWebhook
+    removeTeamMember, regenerateApiKey, fetchAgencyPortal, triggerWebhook,
+    acceptProposalAndHire, orderServiceAndHire, inviteTalentToJob
   };
 })();

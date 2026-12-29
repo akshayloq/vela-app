@@ -47,6 +47,7 @@
   let activePage = "overview";
   let roleMode = "freelancer"; // "freelancer" | "client"
   let previewClientId = null;
+  let explicitClientPreview = false;
   let searchQuery = "";
   let filters = { projects: "All", deliverables: "All", invoices: "All" };
 
@@ -288,11 +289,15 @@
     return `<span class="brand-mark"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M4.5 18.75L12 4.25L19.5 18.75L12 14.35L4.5 18.75Z" fill="currentColor"/></svg></span>`;
   }
 
-  /* Scoped lists depending on Freelancer vs Client Preview Mode */
+  /* Scoped lists depending on Freelancer Studio vs Hiring/Client Mode vs Portal Preview */
+  function isScopedClientFilter() {
+    return Boolean(publicPortalSlug || (roleMode === "client" && explicitClientPreview && previewClientId));
+  }
+
   function scopedProjects() {
     const q = searchQuery.trim().toLowerCase();
     return data.projects.filter((p) => {
-      if (roleMode === "client" && p.clientId !== previewClientId) return false;
+      if (isScopedClientFilter() && p.clientId !== previewClientId) return false;
       if (!q) return true;
       const c = getClient(p.clientId);
       return (
@@ -308,7 +313,7 @@
     const allowed = new Set(scopedProjects().map((p) => p.id));
     const q = searchQuery.trim().toLowerCase();
     return data.deliverables.filter((d) => {
-      if (roleMode === "client" && !allowed.has(d.projectId)) return false;
+      if (isScopedClientFilter() && !allowed.has(d.projectId)) return false;
       if (!q) return true;
       const p = getProject(d.projectId);
       return d.title.toLowerCase().includes(q) || d.type.toLowerCase().includes(q) || (p && p.title.toLowerCase().includes(q));
@@ -318,7 +323,7 @@
   function scopedInvoices() {
     const q = searchQuery.trim().toLowerCase();
     return data.invoices.filter((inv) => {
-      if (roleMode === "client" && inv.clientId !== previewClientId) return false;
+      if (isScopedClientFilter() && inv.clientId !== previewClientId) return false;
       if (!q) return true;
       const c = getClient(inv.clientId);
       return inv.number.toLowerCase().includes(q) || c.company.toLowerCase().includes(q) || inv.status.toLowerCase().includes(q);
@@ -386,9 +391,11 @@
     const reviewQueue = deliverables.filter((d) => d.status === "Pending Review");
     const maxRev = Math.max(...(data.monthlyRevenueUsd || []).map((m) => m.amount), 1);
 
-    const previewCli = previewClientId ? getClient(previewClientId) : null;
+    const previewCli = explicitClientPreview && previewClientId ? getClient(previewClientId) : null;
     const clientWelcomeName = (previewCli && previewCli.name) || (session && session.name) || "there";
     const clientCompanyLabel = (previewCli && previewCli.name && previewCli.company) || data.settings.studioName;
+    const myOpenJobs = (data.workshop && data.workshop.jobs || []).filter((j) => j.status === "Open");
+    const pendingProposals = (data.workshop && data.workshop.proposals || []).filter((p) => p.status === "Submitted" || p.status === "Shortlisted" || p.status === "Negotiating");
 
     const kpis =
       roleMode === "freelancer"
@@ -398,11 +405,18 @@
             { label: "Active Projects", val: activeCount, meta: `${data.clients.length} total client${data.clients.length === 1 ? "" : "s"}`, cls: "", icon: ICONS.projects },
             { label: "Awaiting Approval", val: reviewQueue.length, meta: reviewQueue.length ? "Ready for client sign-off" : "All caught up", cls: reviewQueue.length ? "kpi-meta--warn" : "kpi-meta--up", icon: ICONS.deliverables }
           ]
-        : [
+        : publicPortalSlug || explicitClientPreview
+        ? [
             { label: "Active Projects", val: activeCount, meta: `With ${data.settings.studioName}`, cls: "", icon: ICONS.projects },
             { label: "Needs Your Review", val: reviewQueue.length, meta: "Click to approve or add notes", cls: reviewQueue.length ? "kpi-meta--warn" : "kpi-meta--up", icon: ICONS.deliverables },
             { label: "Balance Due", val: money(pendingTotal), meta: overdueCount ? "Includes past due invoice" : "No overdue balance", cls: overdueCount ? "kpi-meta--warn" : "", icon: ICONS.invoices },
             { label: "Total Paid", val: money(paidTotal), meta: paidTotal > 0 ? "Thank you for partnering!" : "No payments recorded yet", cls: "kpi-meta--up", icon: ICONS.check }
+          ]
+        : [
+            { label: "Open Jobs", val: myOpenJobs.length, meta: `${pendingProposals.length} bid${pendingProposals.length === 1 ? "" : "s"} to review`, cls: pendingProposals.length ? "kpi-meta--up" : "", icon: ICONS.search },
+            { label: "Active Hires", val: activeCount, meta: `${projects.length} shared contract${projects.length === 1 ? "" : "s"}`, cls: "", icon: ICONS.projects },
+            { label: "Needs Approval", val: reviewQueue.length, meta: reviewQueue.length ? "Click to approve deliverables" : "All deliverables reviewed", cls: reviewQueue.length ? "kpi-meta--warn" : "kpi-meta--up", icon: ICONS.deliverables },
+            { label: "Invoices Paid / Due", val: money(paidTotal), meta: pendingTotal > 0 ? `${money(pendingTotal)} pending` : "0% client fee", cls: "kpi-meta--up", icon: ICONS.invoices }
           ];
 
     const hasClient = data.clients.length > 0;
@@ -517,18 +531,38 @@
             : `<div class="panel">
                 <div class="panel-head">
                   <div>
-                    <h2 class="panel-title">Welcome, ${esc(clientWelcomeName)}</h2>
-                    <p class="panel-sub">Your live client portal with ${esc(data.settings.studioName)}</p>
+                    <h2 class="panel-title">${publicPortalSlug || explicitClientPreview ? `Welcome, ${esc(clientWelcomeName)}` : `Hiring Command Center · ${esc(clientWelcomeName)}`}</h2>
+                    <p class="panel-sub">${publicPortalSlug || explicitClientPreview ? `Your live client portal with ${esc(data.settings.studioName)}` : "Hire verified Reels editors, web builders &amp; designers with 0% client fee"}</p>
                   </div>
-                  <span class="status-pill status--completed">Live Portal</span>
+                  <span class="status-pill status--completed">${publicPortalSlug || explicitClientPreview ? "Live Portal" : "Hiring Mode"}</span>
                 </div>
-                <p style="font-size:.88rem;line-height:1.65;color:var(--text-secondary);margin:0 0 16px;">
-                  ${previewCli && previewCli.name ? `Everything for <strong>${esc(clientCompanyLabel)}</strong> lives here — track milestones, preview and approve deliverables in one click, post feedback, and download clean PDF invoices.` : `No client portal selected yet. Add a client or browse open freelance services &amp; post a job below!`}
-                </p>
+                ${
+                  !(publicPortalSlug || explicitClientPreview)
+                    ? `<div class="client-funnel-grid">
+                         <div class="qs-step ${myOpenJobs.length ? "is-done" : ""}">
+                           <strong>1. Post a Job</strong>
+                           <span>Pick a 1-tap brief template &amp; set anti-spam bid cap.</span>
+                           <button type="button" class="btn-sm-primary" data-ws-modal="post-job" style="align-self:flex-start;">+ Post a job</button>
+                         </div>
+                         <div class="qs-step ${pendingProposals.length ? "is-done" : ""}">
+                           <strong>2. Invite &amp; Hire</strong>
+                           <span>Invite top talent directly or accept bids with Escrow.</span>
+                           <button type="button" class="btn-sm-secondary" data-nav="services" style="align-self:flex-start;">Browse Talent →</button>
+                         </div>
+                         <div class="qs-step ${activeCount ? "is-done" : ""}">
+                           <strong>3. Approve &amp; Pay UPI</strong>
+                           <span>Review work versions &amp; pay GST invoices directly.</span>
+                           <button type="button" class="btn-sm-secondary" data-nav="projects" style="align-self:flex-start;">Hired Projects</button>
+                         </div>
+                       </div>`
+                    : `<p style="font-size:.88rem;line-height:1.65;color:var(--text-secondary);margin:0 0 16px;">
+                         Everything for <strong>${esc(clientCompanyLabel)}</strong> lives here — track milestones, preview and approve deliverables in one click, post feedback, and download clean PDF invoices.
+                       </p>`
+                }
                 <div style="display:flex;gap:10px;flex-wrap:wrap;">
-                  <button class="btn-sm-primary" data-nav="deliverables">Review deliverables</button>
-                  <button class="btn-sm-secondary" data-nav="invoices">View invoices</button>
-                  ${roleMode === "client" ? `<button class="btn-sm-secondary" data-nav="services">Browse services</button>` : ""}
+                  <button class="btn-sm-primary" data-nav="deliverables">Approve files (${reviewQueue.length})</button>
+                  <button class="btn-sm-secondary" data-nav="proposals">Review bids (${pendingProposals.length})</button>
+                  <button class="btn-sm-secondary" data-nav="invoices">Invoices &amp; UPI</button>
                 </div>
               </div>`
         }
@@ -1123,7 +1157,16 @@
       data, session, isCloud, roleMode, searchQuery, planInfo: getPlanInfo(),
       esc, uid, money, initials, safeUrl, saveData, renderShell,
       showModal, closeModal, toast,
-      setActivePage: (page) => { activePage = page; renderShell(); }
+      setActivePage: (page) => { activePage = page; renderShell(); },
+      reloadCloud: async () => {
+        if (isCloud && window.VelaCloud) {
+          const sbS = await window.VelaCloud.getSession();
+          if (sbS && sbS.user) {
+            const fresh = await window.VelaCloud.loadWorkspace(sbS.user);
+            if (fresh) { data = fresh; ensureSettings(data); saveData(); renderShell(); }
+          }
+        }
+      }
     };
   }
 
@@ -1144,45 +1187,85 @@
     const pendingReviews = scopedDeliverables().filter((d) => d.status === "Pending Review").length;
     const unpaidCount = scopedInvoices().filter((i) => i.status === "Overdue" || i.status === "Pending").length;
     const unreadDm = ws ? ws.unreadMessageCount(ctx) : 0;
+    const openBidCount = ((data.workshop && data.workshop.proposals) || []).filter((p) => p.status === "Submitted" || p.status === "Negotiating").length;
     const isAdmin = isAdminAccess();
 
-    const navGroups = [
-      {
-        label: "Workspace",
-        items: [
-          { id: "overview", label: "Overview", icon: ICONS.overview },
-          { id: "projects", label: "Projects & Tasks", icon: ICONS.projects },
-          { id: "deliverables", label: "Deliverables", icon: ICONS.deliverables, badge: pendingReviews || null },
-          { id: "invoices", label: "Invoices & Billing", icon: ICONS.invoices, badge: unpaidCount || null, danger: scopedInvoices().some((i) => i.status === "Overdue") },
-          ...(roleMode === "freelancer" ? [{ id: "clients", label: "Clients", icon: ICONS.clients }] : [])
+    const navGroups = publicPortalSlug
+      ? [
+          {
+            label: "Client Portal",
+            items: [
+              { id: "overview", label: "Overview", icon: ICONS.overview },
+              { id: "projects", label: "Projects & Milestones", icon: ICONS.projects },
+              { id: "deliverables", label: "Approve Deliverables", icon: ICONS.deliverables, badge: pendingReviews || null },
+              { id: "invoices", label: "Invoices & UPI Pay", icon: ICONS.invoices, badge: unpaidCount || null, danger: scopedInvoices().some((i) => i.status === "Overdue") }
+            ]
+          }
         ]
-      },
-      ...(publicPortalSlug
-        ? []
-        : [
-            {
-              label: "Marketplace",
-              items: [
-                { id: "jobs", label: "Find Work (Jobs)", icon: ICONS.search },
-                { id: "proposals", label: "Proposals", icon: ICONS.deliverables },
-                { id: "services", label: "Talent & Services", icon: ICONS.clients },
-                { id: "messages", label: "Messages", icon: ICONS.bell, badge: unreadDm || null }
-              ]
-            },
-            {
-              label: "Account",
-              items: [
-                { id: "profile", label: "Profile & Safety", icon: ICONS.clients },
-                ...(roleMode === "freelancer" ? [{ id: "settings", label: "Settings & Plans", icon: ICONS.settings }] : []),
-                { id: "support", label: "Help & Support", icon: ICONS.overview },
-                ...(isAdmin ? [{ id: "admin", label: "Admin Dashboard", icon: ICONS.settings }] : [])
-              ]
-            }
-          ])
-    ];
+      : roleMode === "client"
+      ? [
+          {
+            label: "Hiring Pipeline",
+            items: [
+              { id: "overview", label: "Home (Hiring)", icon: ICONS.overview },
+              { id: "services", label: "Talent & Packages", icon: ICONS.clients },
+              { id: "jobs", label: "My Jobs (Post)", icon: ICONS.search },
+              { id: "proposals", label: "Applicant Bids", icon: ICONS.deliverables, badge: openBidCount || null }
+            ]
+          },
+          {
+            label: "Active Hires",
+            items: [
+              { id: "projects", label: "Hired Projects", icon: ICONS.projects },
+              { id: "deliverables", label: "Approve Files", icon: ICONS.deliverables, badge: pendingReviews || null },
+              { id: "invoices", label: "Invoices & UPI", icon: ICONS.invoices, badge: unpaidCount || null, danger: scopedInvoices().some((i) => i.status === "Overdue") },
+              { id: "messages", label: "Messages", icon: ICONS.bell, badge: unreadDm || null }
+            ]
+          },
+          {
+            label: "Account",
+            items: [
+              { id: "profile", label: "Company & Safety", icon: ICONS.clients },
+              { id: "settings", label: "Plans & Billing", icon: ICONS.settings },
+              { id: "support", label: "Help & Support", icon: ICONS.overview },
+              ...(isAdmin ? [{ id: "admin", label: "Admin Dashboard", icon: ICONS.settings }] : [])
+            ]
+          }
+        ]
+      : [
+          {
+            label: "Studio Work",
+            items: [
+              { id: "overview", label: "Overview", icon: ICONS.overview },
+              { id: "projects", label: "Projects & Tasks", icon: ICONS.projects },
+              { id: "deliverables", label: "Deliverables", icon: ICONS.deliverables, badge: pendingReviews || null },
+              { id: "invoices", label: "Invoices & UPI", icon: ICONS.invoices, badge: unpaidCount || null, danger: scopedInvoices().some((i) => i.status === "Overdue") },
+              { id: "clients", label: "Clients", icon: ICONS.clients }
+            ]
+          },
+          {
+            label: "Marketplace (0 Connects)",
+            items: [
+              { id: "jobs", label: "Find Work", icon: ICONS.search },
+              { id: "proposals", label: "My Proposals", icon: ICONS.deliverables },
+              { id: "services", label: "My Services & Talent", icon: ICONS.clients },
+              { id: "messages", label: "Messages", icon: ICONS.bell, badge: unreadDm || null }
+            ]
+          },
+          {
+            label: "Account",
+            items: [
+              { id: "profile", label: "Profile & Safety", icon: ICONS.clients },
+              { id: "settings", label: "Settings & Plans", icon: ICONS.settings },
+              { id: "support", label: "Help & Support", icon: ICONS.overview },
+              ...(isAdmin ? [{ id: "admin", label: "Admin Dashboard", icon: ICONS.settings }] : [])
+            ]
+          }
+        ];
 
-    if (roleMode === "client" && (activePage === "clients" || activePage === "settings")) activePage = "overview";
+    if (roleMode === "client" && activePage === "clients") activePage = "overview";
     if (activePage === "admin" && !isAdmin) activePage = "overview";
+    el.classList.toggle("is-client-mode", roleMode === "client" && !publicPortalSlug);
 
     const titles = {
       overview: ["Overview", roleMode === "client" ? "Client Portal View" : "Your workshop at a glance"],
@@ -1254,7 +1337,7 @@
             ? ""
             : `<div class="role-switch" role="group" aria-label="View mode">
                  <button class="role-btn ${roleMode === "freelancer" ? "is-active" : ""}" data-role="freelancer">Freelancer</button>
-                 <button class="role-btn ${roleMode === "client" ? "is-active" : ""}" data-role="client">Client View</button>
+                 <button class="role-btn ${roleMode === "client" ? "is-active" : ""}" data-role="client">Hiring (Client)</button>
                </div>`
         }
 
@@ -1304,16 +1387,24 @@
             ? `<div class="client-banner">
                 <div class="client-banner-left">
                   <span class="client-banner-dot"></span>
-                  <strong>Client Mode:</strong>
+                  <strong>${publicPortalSlug || explicitClientPreview ? "Client Portal:" : "Hiring Mode · 0% Client Fee:"}</strong>
                   ${
-                    data.clients.length
-                      ? `<select class="client-select" id="previewClientSelect" aria-label="Select client to preview">
-                           ${data.clients.map((c) => `<option value="${esc(c.id)}" ${c.id === previewClientId ? "selected" : ""}>${esc(c.company)} (${esc(c.name)})</option>`).join("")}
+                    data.clients.length && !publicPortalSlug
+                      ? `<select class="client-select" id="previewClientSelect" aria-label="Filter by client portal">
+                           <option value="__all__" ${!explicitClientPreview ? "selected" : ""}>All Active Hires &amp; Jobs</option>
+                           ${data.clients.map((c) => `<option value="${esc(c.id)}" ${explicitClientPreview && c.id === previewClientId ? "selected" : ""}>Portal: ${esc(c.company)} (${esc(c.name)})</option>`).join("")}
                          </select>`
-                      : `<span>Browsing as Client (${esc(session.name)})</span>`
+                      : `<span>${esc(session.name)}</span>`
                   }
                 </div>
-                <button class="btn-sm-secondary" data-role="freelancer">Switch to Freelancer</button>
+                ${
+                  publicPortalSlug
+                    ? ""
+                    : `<div style="display:flex;gap:8px;align-items:center;">
+                         <button class="btn-sm-primary" data-ws-modal="post-job" style="height:28px;font-size:.74rem;">+ Post a Job</button>
+                         <button class="btn-sm-secondary" data-role="freelancer" style="height:28px;font-size:.74rem;">Switch to Freelancer</button>
+                       </div>`
+                }
               </div>`
             : ""
         }
@@ -1342,7 +1433,7 @@
                 ? activePage === "settings"
                   ? `<button class="btn-sm-secondary" data-back-landing>View pricing</button>`
                   : `<button class="btn-sm-primary" data-modal="${activePage === "invoices" ? "new-invoice" : activePage === "clients" ? "new-client" : activePage === "deliverables" ? "new-deliverable" : "new-project"}">${ICONS.plus} ${activePage === "invoices" ? "Invoice" : activePage === "clients" ? "Client" : activePage === "deliverables" ? "Upload" : "New project"}</button>`
-                : previewClientId
+                : explicitClientPreview && previewClientId
                 ? `<button class="btn-sm-secondary" data-copy-portal="${esc(previewClientId)}">${ICONS.link} Share link</button>`
                 : `<button class="btn-sm-primary" data-ws-modal="post-job">+ Post a job</button>`
             }
@@ -1388,7 +1479,12 @@
     const prevSel = document.getElementById("previewClientSelect");
     if (prevSel) {
       prevSel.addEventListener("change", (e) => {
-        previewClientId = e.target.value;
+        if (e.target.value === "__all__") {
+          explicitClientPreview = false;
+        } else {
+          explicitClientPreview = true;
+          previewClientId = e.target.value;
+        }
         renderShell();
       });
     }
@@ -2697,15 +2793,17 @@
       const roleBtn = target.closest("[data-role]");
       if (roleBtn) {
         roleMode = roleBtn.dataset.role;
+        explicitClientPreview = false;
         if (roleMode === "client" && !previewClientId && data.clients[0]) previewClientId = data.clients[0].id;
         renderShell();
-        toast(roleMode === "client" ? "Viewing as client — shareable preview" : "Back to Freelancer Studio", "info");
+        toast(roleMode === "client" ? "Switched to Hiring (Client) Mode" : "Switched to Freelancer Studio", "info");
         return;
       }
 
       const prevCli = target.closest("[data-preview-client]");
       if (prevCli) {
         previewClientId = prevCli.dataset.previewClient;
+        explicitClientPreview = true;
         roleMode = "client";
         activePage = "overview";
         renderShell();
@@ -3019,6 +3117,7 @@
 
   async function openStudio(userSession) {
     publicPortalSlug = null;
+    explicitClientPreview = false;
     session = userSession;
     saveSession(session);
     isCloud = false;
@@ -3036,6 +3135,7 @@
           if (cloudData) {
             data = cloudData;
             isCloud = true;
+            session.userId = sbSession.user.id;
             session.email = sbSession.user.email || session.email;
             session.name = (sbSession.user.user_metadata && sbSession.user.user_metadata.full_name) || session.name;
             session.initials = initials(session.name);

@@ -442,7 +442,8 @@
                     <div><span>Rating · Projects</span><strong>${t.rating} ★ (${t.completedProjects})</strong></div>
                   </div>
                   <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                    <button class="btn-sm-primary" style="flex:1;justify-content:center;" data-ws-hire="${esc(t.id)}">Hire / Message</button>
+                    <button class="btn-sm-primary" style="flex:1;justify-content:center;" data-ws-invite-job="${esc(t.id)}">Invite to Job</button>
+                    <button class="btn-sm-secondary" data-ws-hire="${esc(t.id)}">Chat</button>
                     <button class="btn-sm-secondary" data-ws-shortlist="${esc(t.id)}">${t.shortlisted ? "★ Shortlisted" : "☆ Shortlist"}</button>
                     <button class="btn-sm-secondary" data-ws-view-talent="${esc(t.id)}">Portfolio</button>
                     <button class="btn-sm-secondary" data-ws-share-talent="${esc(t.id)}" title="Copy public showcase URL">Share Bio</button>
@@ -953,9 +954,43 @@
     const w = data.workshop;
 
     if (type === "post-job") {
+      const JOB_TEMPLATES = {
+        reels: {
+          title: "8 Retention-Edited Instagram Launch Reels",
+          category: "Video & Motion",
+          pricingType: "fixed",
+          budgetInr: 22000,
+          skills: "Reels, Premiere Pro, After Effects, Captions",
+          description: "Need 8 high-retention 30-45s launch Reels with hook motion graphics, clean SFX, and bold animated subtitles. Raw clips provided inside Vela Workshop portal."
+        },
+        brand: {
+          title: "Complete D2C Brand Identity & Packaging Design",
+          category: "Branding",
+          pricingType: "fixed",
+          budgetInr: 32000,
+          skills: "Branding, Packaging, Figma, Logo Design",
+          description: "Looking for a modern visual identity: primary + icon logo, brand typography/colors, 2 packaging dielines, and social launch kit with 2 revision rounds."
+        },
+        saas: {
+          title: "SaaS Landing Page & Client Portal UI",
+          category: "Web Design",
+          pricingType: "fixed",
+          budgetInr: 45000,
+          skills: "UI/UX Design, React, Next.js, Tailwind",
+          description: "Design and build a fast dark/light responsive marketing site + interactive pricing calculator and authentication screens. Clean handover via GitHub."
+        }
+      };
       showModal(`
-        <div class="modal-head"><h2>Post a New Job</h2><button class="modal-close" data-close-modal>✕</button></div>
+        <div class="modal-head"><div><div class="card-eyebrow">0% Client Marketplace Fee · Anti-Spam Cap</div><h2>Post a New Job</h2></div><button class="modal-close" data-close-modal>✕</button></div>
         <form class="modal-form" id="wsPostJobForm">
+          <div>
+            <span class="field-label" style="display:block;margin-bottom:6px;">⚡ 1-Tap Brief Templates (optional)</span>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="filter-pill" data-job-tpl="reels">🎬 8 Launch Reels (₹22k)</button>
+              <button type="button" class="filter-pill" data-job-tpl="brand">🎨 Brand &amp; Packaging (₹32k)</button>
+              <button type="button" class="filter-pill" data-job-tpl="saas">🌐 SaaS Website (₹45k)</button>
+            </div>
+          </div>
           <div class="field"><label class="field-label">Job title</label><input class="modal-input" name="title" placeholder="e.g. Redesign our SaaS website" required /></div>
           <div class="modal-grid-2">
             <div class="field"><label class="field-label">Category</label>
@@ -981,7 +1016,22 @@
           <div class="modal-actions"><button type="button" class="btn-sm-secondary" data-close-modal>Cancel</button><button type="submit" class="btn-sm-primary">Publish job</button></div>
         </form>
       `);
-      document.getElementById("wsPostJobForm").addEventListener("submit", async (e) => {
+      const pjForm = document.getElementById("wsPostJobForm");
+      pjForm.querySelectorAll("[data-job-tpl]").forEach((btn) =>
+        btn.addEventListener("click", () => {
+          const tpl = JOB_TEMPLATES[btn.dataset.jobTpl];
+          if (!tpl) return;
+          pjForm.title.value = tpl.title;
+          pjForm.category.value = tpl.category;
+          pjForm.pricingType.value = tpl.pricingType;
+          pjForm.budgetInr.value = tpl.budgetInr;
+          pjForm.skills.value = tpl.skills;
+          pjForm.description.value = tpl.description;
+          pjForm.querySelectorAll("[data-job-tpl]").forEach((b) => b.classList.toggle("is-active", b === btn));
+          ctx.toast("Brief template filled! Customize details or click Publish.", "info");
+        })
+      );
+      pjForm.addEventListener("submit", async (e) => {
         e.preventDefault();
         const f = e.target;
         const job = {
@@ -1080,6 +1130,9 @@
           try {
             const created = await window.VelaCloud.submitProposal(prop);
             if (created) prop.id = created.id;
+            if (job.clientId && /^[0-9a-f-]{36}$/i.test(job.clientId)) {
+              await window.VelaCloud.addNotification(job.clientId, "proposal", "New Proposal Received", `${ctx.session.name} bid ₹${Number(prop.bidInr).toLocaleString("en-IN")} on "${job.title}"`, "proposals");
+            }
           } catch (err) { toast(err.message || "Could not submit proposal", "error"); return; }
         }
         w.proposals.unshift(prop);
@@ -1443,6 +1496,17 @@
       const [id, st] = ps.dataset.wsPropStatus.split(":");
       const p = (w.proposals || []).find((x) => x.id === id);
       if (p) {
+        if (st === "Accepted" && ctx.isCloud && window.VelaCloud && window.VelaCloud.acceptProposalAndHire && /^[0-9a-f-]{36}$/i.test(p.id)) {
+          const hireRes = await window.VelaCloud.acceptProposalAndHire(p.id);
+          if (!hireRes || !hireRes.ok) {
+            ctx.toast((hireRes && hireRes.error) || "Could not complete hire", "error");
+            return true;
+          }
+          if (ctx.reloadCloud) await ctx.reloadCloud();
+          ctx.setActivePage("projects");
+          ctx.toast("Proposal accepted — Shared project & Escrow contract synced to both Client and Freelancer!", "success", 5000);
+          return true;
+        }
         p.status = st;
         if (ctx.isCloud && window.VelaCloud) await window.VelaCloud.updateProposal(p.id, st);
         if (st === "Accepted") {
@@ -1514,9 +1578,95 @@
       const [sid, tierKey, totalInr] = ordSrv.dataset.wsOrderService.split(":");
       const srv = (w.services || []).find((x) => x.id === sid);
       if (srv) {
-        w.notifications.unshift({ id: ctx.uid("ntf"), kind: "payment", title: "Service booked", body: `${srv.title} (${tierKey}) — ${inr(totalInr, ctx)}`, linkTab: "invoices", isRead: false, time: "Just now" });
-        ctx.saveData(); ctx.renderShell();
-        ctx.toast(`Booked ${srv.title} (${tierKey})! Create invoice or message ${srv.freelancerName}.`, "success");
+        if (ctx.isCloud && window.VelaCloud && window.VelaCloud.orderServiceAndHire && /^[0-9a-f-]{36}$/i.test(srv.id)) {
+          const res = await window.VelaCloud.orderServiceAndHire(srv.id, tierKey, Number(totalInr) || 15000, srv.summary);
+          if (!res || !res.ok) {
+            ctx.toast((res && res.error) || "Could not book service package", "error");
+            return true;
+          }
+          if (ctx.reloadCloud) await ctx.reloadCloud();
+          ctx.setActivePage("projects");
+          ctx.toast(`Booked ${srv.title} (${tierKey})! Shared project & Escrow contract live.`, "success", 5000);
+          return true;
+        }
+        let cli = ctx.data.clients[0];
+        if (!cli) {
+          cli = { id: ctx.uid("cli"), name: srv.freelancerName, company: srv.freelancerName, email: "talent@velaworkshop.app", phone: "", color: "emerald", joined: new Date().toISOString().slice(0, 10) };
+          ctx.data.clients.unshift(cli);
+        }
+        const prj = {
+          id: ctx.uid("prj"), clientId: cli.id, title: `${srv.title} (${tierKey})`, category: srv.category || "Design",
+          status: "Active", dueDate: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
+          budgetUsd: Number(((Number(totalInr) || 15000) / 84).toFixed(2)), description: srv.summary,
+          milestones: [
+            { id: ctx.uid("m"), title: "Brief & kickoff", done: true },
+            { id: ctx.uid("m"), title: "Package deliverables review", done: false },
+            { id: ctx.uid("m"), title: "Final approval & payout", done: false }
+          ],
+          messages: [{ id: ctx.uid("msg"), author: "client", sender: ctx.session.name, time: "Just now", text: `Booked ${srv.title} (${tierKey}) package (${inr(totalInr, ctx)}).` }]
+        };
+        ctx.data.projects.unshift(prj);
+        (w.contracts ||= []).unshift({
+          id: ctx.uid("ctr"), projectId: prj.id, title: `${srv.title} — Order Agreement`,
+          terms: `Fixed-scope ${tierKey} package order via Vela Workshop.`, amountInr: Number(totalInr) || 15000,
+          escrowProtected: true, signedByFreelancer: true, signedByClient: true, signedAt: new Date().toISOString().slice(0, 10)
+        });
+        w.notifications.unshift({ id: ctx.uid("ntf"), kind: "payment", title: "Service booked", body: `${srv.title} (${tierKey}) — ${inr(totalInr, ctx)}`, linkTab: "projects", isRead: false, time: "Just now" });
+        ctx.saveData(); ctx.setActivePage("projects");
+        ctx.toast(`Booked ${srv.title} (${tierKey})! Project & contract created in Projects.`, "success");
+      }
+      return true;
+    }
+    const invJobBtn = target.closest("[data-ws-invite-job]");
+    if (invJobBtn) {
+      const tal = (w.talent || []).find((x) => x.id === invJobBtn.dataset.wsInviteJob);
+      if (!tal) return true;
+      const openJobs = (w.jobs || []).filter((j) => j.status === "Open");
+      ctx.showModal(`
+        <div class="modal-head"><div><div class="card-eyebrow">Direct Marketplace Invite · 0 Connects</div><h2>Invite ${ctx.esc(tal.fullName)} to Job</h2></div><button class="modal-close" data-close-modal>✕</button></div>
+        ${
+          openJobs.length
+            ? `<form class="modal-form" id="wsInviteJobForm">
+                 <div class="field"><label class="field-label">Select open job</label>
+                   <select class="modal-select" name="jobId">
+                     ${openJobs.map((j) => `<option value="${ctx.esc(j.id)}">${ctx.esc(j.title)} (${inr(j.budgetInr, ctx)})</option>`).join("")}
+                   </select>
+                 </div>
+                 <div class="field"><label class="field-label">Personal invitation note</label>
+                   <textarea class="modal-textarea" name="note" required>Hi ${ctx.esc(tal.fullName)}, we loved your portfolio on Vela Workshop and invite you (0 Connects) to submit a bid on this project!</textarea>
+                 </div>
+                 <div class="modal-actions">
+                   <button type="button" class="btn-sm-secondary" data-close-modal>Cancel</button>
+                   <button type="submit" class="btn-sm-primary">Send Free Invite →</button>
+                 </div>
+               </form>`
+            : `<div class="empty-state" style="padding:20px;">
+                 <p style="margin:0 0 12px;">Post a job first so you can invite ${ctx.esc(tal.fullName)} directly with 0 Connects.</p>
+                 <button type="button" class="btn-sm-primary" data-ws-modal="post-job">+ Post a New Job</button>
+               </div>`
+        }
+      `);
+      const invForm = document.getElementById("wsInviteJobForm");
+      if (invForm) {
+        invForm.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const jobId = invForm.jobId.value;
+          const note = invForm.note.value.trim();
+          const job = openJobs.find((j) => j.id === jobId) || openJobs[0];
+          if (ctx.isCloud && window.VelaCloud && /^[0-9a-f-]{36}$/i.test(tal.id) && /^[0-9a-f-]{36}$/i.test(jobId)) {
+            const res = await window.VelaCloud.inviteTalentToJob(tal.id, jobId, note);
+            if (!res || !res.ok) { ctx.toast((res && res.error) || "Could not send invite", "error"); return; }
+          }
+          let th = (w.directThreads || []).find((x) => x.partnerId === tal.id || x.partnerName === tal.fullName);
+          if (!th) {
+            th = { id: ctx.uid("thr"), partnerId: tal.id, partnerName: tal.fullName, partnerCompany: tal.companyName || "Specialist", contextLabel: `Job Invite · ${job ? job.title : "Project"}`, unread: 0, blocked: false, messages: [] };
+            (w.directThreads ||= []).unshift(th);
+          }
+          th.messages.push({ id: ctx.uid("dm"), from: "me", sender: "You", time: "Just now", body: note });
+          w.notifications.unshift({ id: ctx.uid("ntf"), kind: "job", title: `Invited ${tal.fullName}`, body: job ? job.title : "Direct Job Invite", linkTab: "messages", isRead: false, time: "Just now" });
+          ctx.saveData(); ctx.closeModal(); ctx.renderShell();
+          ctx.toast(`Sent direct job invite to ${tal.fullName}!`, "success");
+        });
       }
       return true;
     }
