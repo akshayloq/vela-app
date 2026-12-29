@@ -53,10 +53,15 @@
 
   function feeSavingsSummary(bidInr, ctx) {
     const bid = Math.max(0, Number(bidInr) || 0);
+    const isPro = Boolean(ctx && ctx.planInfo ? ctx.planInfo.isPro : true);
+    const velaFee = isPro ? 0 : Math.round(bid * 0.05);
     const upworkFee = Math.round(bid * 0.15 + (bid > 0 ? 150 : 0)); // 15% service fee + avg Connects
+    const netSavings = Math.max(0, upworkFee - velaFee);
     return {
-      keep: inr(bid, ctx),
-      upworkCut: inr(upworkFee, ctx),
+      isPro,
+      velaFeeLabel: isPro ? "0% Pro fee" : "5% Starter fee (0% on Pro)",
+      keep: inr(Math.max(0, bid - velaFee), ctx),
+      upworkCut: inr(netSavings, ctx),
       netUpwork: inr(Math.max(0, bid - upworkFee), ctx)
     };
   }
@@ -176,7 +181,7 @@
                       ${(j.skillsRequired || []).map((s) => `<span class="skill-tag">${esc(s)}</span>`).join("")}
                     </div>
                     <div style="font-size:.73rem;color:var(--accent-success);">
-                      Keep 100% on Pro · Saves ~<strong>${sav.upworkCut}</strong> vs Upwork
+                      ${sav.isPro ? `Keep 100% on Pro · Saves ~<strong>${sav.upworkCut}</strong> vs Upwork` : `5% Starter fee · Pro saves ~<strong>${sav.upworkCut}</strong> more`}
                     </div>
                     <div class="card-meta-row">
                       <span>${j.pricingType === "hourly" ? `${inr(j.budgetInr, ctx)}/hr` : `Fixed ${inr(j.budgetInr, ctx)}`} · ${esc(j.createdAt || "New")}</span>
@@ -261,7 +266,7 @@
                           </td>
                           <td>
                             <strong>${inr(p.bidInr, ctx)}</strong>
-                            <div style="font-size:.73rem;color:var(--text-muted)">${p.deliveryDays} days · 0% Pro fee</div>
+                            <div style="font-size:.73rem;color:var(--text-muted)">${p.deliveryDays} days · ${ctx.planInfo && ctx.planInfo.isPro ? "0% Pro fee" : "5% Starter fee"}</div>
                           </td>
                           <td style="max-width:300px;">
                             <div style="font-size:.8rem;color:var(--text-secondary)">${esc(p.coverLetter)}</div>

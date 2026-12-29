@@ -8,8 +8,11 @@
   "use strict";
 
   const STORE_OVERRIDE = "vela_cloud_keys_v1";
+  const STORE_ACTIVE_STUDIO = "vela_active_studio_id";
   let client = null;
   let activeStudioId = null;
+  let activeStudioRole = "owner";
+  let availableStudios = [];
   let activeUserId = null;
   let activeUserEmail = "";
   let realtimeSub = null;
@@ -35,6 +38,8 @@
     } catch (e) {}
     client = null;
     activeStudioId = null;
+    activeStudioRole = "owner";
+    availableStudios = [];
   }
 
   function isConfigured() {
@@ -158,10 +163,10 @@
     activeUserId = user.id;
     activeUserEmail = String(user.email || "").toLowerCase();
 
-    let { data: studio } = await sb.from("studios").select("*").eq("owner_id", user.id).maybeSingle();
+    let { data: ownStudio } = await sb.from("studios").select("*").eq("owner_id", user.id).order("created_at", { ascending: true }).limit(1).maybeSingle();
     const displayName = (user.user_metadata && user.user_metadata.full_name) || (user.email || "User").split("@")[0];
 
-    if (!studio) {
+    if (!ownStudio) {
       const res = await sb
         .from("studios")
         .insert({
@@ -173,8 +178,35 @@
         .select("*")
         .single();
       if (res.error) throw res.error;
-      studio = res.data;
+      ownStudio = res.data;
     }
+
+    let teamStudios = [];
+    try {
+      const { data: claimed } = await sb.rpc("claim_my_studio_memberships");
+      if (Array.isArray(claimed)) teamStudios = claimed;
+    } catch (e) {}
+
+    availableStudios = [
+      { studioId: ownStudio.id, studioName: ownStudio.studio_name, plan: ownStudio.plan || "starter", role: "owner" },
+      ...teamStudios.filter((t) => t && t.studioId && t.studioId !== ownStudio.id)
+    ];
+
+    let studio = ownStudio;
+    activeStudioRole = "owner";
+    let desiredId = "";
+    try { desiredId = localStorage.getItem(STORE_ACTIVE_STUDIO) || ""; } catch (e) {}
+    if (desiredId && desiredId !== ownStudio.id) {
+      const match = availableStudios.find((s) => s.studioId === desiredId);
+      if (match) {
+        const { data: teamSt } = await sb.from("studios").select("*").eq("id", match.studioId).maybeSingle();
+        if (teamSt) {
+          studio = teamSt;
+          activeStudioRole = match.role || "editor";
+        }
+      }
+    }
+
     activeStudioId = studio.id;
 
     let { data: profile } = await sb.from("profiles").select("*").eq("id", user.id).maybeSingle();
@@ -231,7 +263,7 @@
     const [
       clientsRes, projectsRes, milestonesRes, delRes, msgRes, invRes, actRes,
       jobsRes, savedRes, propRes, srvRes, tasksRes, ctrRes, revRes, ntfRes,
-      txRes, repRes, blkRes, supRes, pfRes, talentRes, dmRes, subsRes, timeRes
+      txRes, repRes, blkRes, supRes, pfRes, talentRes, dmRes, subsRes, timeRes, membersRes
     ] = await Promise.all([
       sb.from("clients").select("*").eq("studio_id", studio.id).order("created_at", { ascending: false }),
       sb.from("projects").select("*").eq("studio_id", studio.id).order("created_at", { ascending: false }),
@@ -256,7 +288,8 @@
       sb.from("profiles").select("*").order("created_at", { ascending: false }),
       sb.from("direct_messages").select("*").order("created_at", { ascending: true }),
       sb.from("subscriptions").select("*").eq("owner_id", user.id).order("created_at", { ascending: false }),
-      sb.from("time_logs").select("*").eq("studio_id", studio.id).order("work_date", { ascending: false })
+      sb.from("time_logs").select("*").eq("studio_id", studio.id).order("work_date", { ascending: false }),
+      sb.from("studio_members").select("*").eq("studio_id", studio.id).neq("status", "revoked").order("created_at", { ascending: true })
     ]);
 
     const projectIds = new Set((projectsRes.data || []).map((p) => p.id));
@@ -426,8 +459,17 @@
         id: s.id, plan: s.plan, cycle: s.billing_cycle, currency: s.currency,
         amount: (Number(s.amount_minor) || 0) / 100, status: s.status,
         date: String(s.created_at).slice(0, 10)
+      })),
+      teamMembers: (membersRes.data || []).map((m) => ({
+        id: m.id, email: m.member_email, name: m.member_name || m.member_email.split("@")[0],
+        role: m.role || "editor", status: m.status || "invited",
+        createdAt: String(m.created_at || "").slice(0, 10)
       }))
     };
+
+    const trialEndsAt = studio.trial_ends_at || "";
+    const trialActive = studio.plan === "starter" && trialEndsAt && new Date(trialEndsAt).getTime() > Date.now();
+    const effectivePlan = (studio.plan === "agency" || studio.plan === "pro") ? studio.plan : (trialActive ? "pro" : "starter");
 
     return {
       currency: studio.currency || "INR",
@@ -442,6 +484,16 @@
         upiId: studio.upi_id || "",
         paymentLink: studio.payment_link || "",
         plan: studio.plan || "starter",
+        effectivePlan,
+        trialEndsAt,
+        trialUsed: Boolean(studio.trial_used),
+        customSlug: studio.custom_slug || "",
+        customDomain: studio.custom_domain || "",
+        webhookUrl: studio.webhook_url || "",
+        apiKey: activeStudioRole === "owner" ? (studio.api_key || "") : "",
+        workspaceRole: activeStudioRole,
+        activeStudioId: studio.id,
+        availableStudios,
         supabaseUrl: getKeys().url,
         supabaseAnonKey: getKeys().key
       },
@@ -497,13 +549,19 @@
   /* ---- Core & Marketplace Writers ---- */
   async function updateSettings(settings, currency) {
     const sb = getClient();
-    if (!sb || !activeStudioId) return;
-    await sb.from("studios").update({
+    if (!sb || !activeStudioId) return { ok: false, error: "Not connected" };
+    if (activeStudioRole !== "owner") return { ok: false, error: "Only the studio owner can update studio settings." };
+    const cleanSlug = String(settings.customSlug || "").trim().toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 36);
+    const { error } = await sb.from("studios").update({
       studio_name: settings.studioName, tagline: settings.tagline, accent_hex: settings.accentHex,
       logo_url: settings.logoDataUrl, business_address: settings.businessAddress,
       tax_rate: settings.taxRate, upi_id: settings.upiId, payment_link: settings.paymentLink,
+      custom_slug: cleanSlug, custom_domain: String(settings.customDomain || "").trim(),
+      webhook_url: String(settings.webhookUrl || "").trim(),
       currency: currency || "INR", updated_at: new Date().toISOString()
     }).eq("id", activeStudioId);
+    if (error) return { ok: false, error: error.message };
+    return { ok: true, customSlug: cleanSlug };
   }
 
   async function updateProfile(p) {
@@ -961,6 +1019,92 @@
     return !error && Boolean(data);
   }
 
+  function switchStudioWorkspace(studioId) {
+    try {
+      if (studioId) localStorage.setItem(STORE_ACTIVE_STUDIO, studioId);
+      else localStorage.removeItem(STORE_ACTIVE_STUDIO);
+    } catch (e) {}
+  }
+
+  async function startProTrial() {
+    const sb = getClient();
+    if (!sb) return { ok: false, error: "Supabase not connected" };
+    const { data, error } = await sb.rpc("start_pro_trial");
+    if (error) return { ok: false, error: error.message };
+    return data || { ok: false, error: "Could not start trial" };
+  }
+
+  async function inviteTeamMember(email, name, role) {
+    const sb = getClient();
+    if (!sb || !activeStudioId || !activeUserId) return { data: null, error: "Not connected" };
+    const cleanEmail = String(email || "").trim().toLowerCase();
+    const { data, error } = await sb.from("studio_members").insert({
+      studio_id: activeStudioId,
+      member_email: cleanEmail,
+      member_name: String(name || cleanEmail.split("@")[0]).trim(),
+      role: role === "admin" ? "admin" : "editor",
+      status: "invited",
+      invited_by: activeUserId
+    }).select("*").single();
+    if (error) return { data: null, error: error.message };
+    return {
+      data: {
+        id: data.id, email: data.member_email, name: data.member_name,
+        role: data.role, status: data.status, createdAt: String(data.created_at).slice(0, 10)
+      },
+      error: null
+    };
+  }
+
+  async function updateTeamMemberRole(memberId, role) {
+    const sb = getClient();
+    if (!sb || !memberId) return false;
+    const { error } = await sb.from("studio_members").update({
+      role: role === "admin" ? "admin" : "editor",
+      updated_at: new Date().toISOString()
+    }).eq("id", memberId);
+    return !error;
+  }
+
+  async function removeTeamMember(memberId) {
+    const sb = getClient();
+    if (!sb || !memberId) return false;
+    const { error } = await sb.from("studio_members").delete().eq("id", memberId);
+    return !error;
+  }
+
+  async function regenerateApiKey() {
+    const sb = getClient();
+    if (!sb) return { ok: false, error: "Not connected" };
+    const { data, error } = await sb.rpc("regenerate_agency_api_key");
+    if (error) return { ok: false, error: error.message };
+    return data || { ok: false, error: "Failed to rotate API key" };
+  }
+
+  async function fetchAgencyPortal(slug) {
+    const sb = getClient();
+    if (!sb || !slug) return null;
+    const { data, error } = await sb.rpc("get_agency_portal", { p_studio_slug: slug });
+    if (error || !data) return null;
+    return data;
+  }
+
+  async function triggerWebhook(webhookUrl, eventName, payload) {
+    const url = String(webhookUrl || "").trim();
+    if (!/^https:\/\/.+/i.test(url)) return { ok: false, error: "Valid HTTPS webhook URL required" };
+    try {
+      await fetch(url, {
+        method: "POST",
+        mode: "no-cors",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ event: eventName, sentAt: new Date().toISOString(), studioId: activeStudioId || "demo", payload })
+      });
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: e.message || "Webhook dispatch failed" };
+    }
+  }
+
   window.VelaCloud = {
     getKeys, saveKeys, isConfigured, getEnabledProviders, getSession, signUp, resendVerification,
     refreshUser, invokeCheckout, signIn, signInOAuth, resetPassword, signOut, loadWorkspace,
@@ -972,6 +1116,8 @@
     createService, addPortfolioItem, postReview, sendDirectMessage, createReport, blockUser,
     createSupportTicket, requestRefundOrCancel, isAdminUser, loadAdminSnapshot, adminAction,
     uploadAssetFile, fetchPublicPortal, fetchPublicTalent, loadStarterSamplesToCloud,
-    requestManualPlanUpgrade, publicReviewDeliverable, publicSignContract, publicPostMessage
+    requestManualPlanUpgrade, publicReviewDeliverable, publicSignContract, publicPostMessage,
+    switchStudioWorkspace, startProTrial, inviteTeamMember, updateTeamMemberRole,
+    removeTeamMember, regenerateApiKey, fetchAgencyPortal, triggerWebhook
   };
 })();

@@ -85,6 +85,49 @@
     return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
   }
 
+  let pendingPickedPlan = null;
+
+  function getPlanInfo() {
+    const st = (data && data.settings) || {};
+    const base = st.plan || "starter";
+    const trialEnds = st.trialEndsAt || "";
+    const trialMs = trialEnds ? new Date(trialEnds).getTime() : 0;
+    const trialActive = base === "starter" && trialMs > Date.now();
+    const effective = (base === "agency" || base === "pro") ? base : (trialActive ? "pro" : "starter");
+    const daysLeft = trialActive ? Math.max(1, Math.ceil((trialMs - Date.now()) / 86400000)) : 0;
+    return {
+      basePlan: base,
+      effectivePlan: effective,
+      isStarter: effective === "starter",
+      isPro: effective === "pro" || effective === "agency",
+      isAgency: effective === "agency",
+      trialActive,
+      trialEndsAt: trialEnds,
+      trialUsed: Boolean(st.trialUsed),
+      daysLeft,
+      whiteLabel: effective === "agency",
+      workspaceRole: st.workspaceRole || "owner",
+      isOwner: (st.workspaceRole || "owner") === "owner"
+    };
+  }
+
+  function requirePlan(minPlan, featureLabel) {
+    const p = getPlanInfo();
+    if (minPlan === "pro" && p.isPro) return true;
+    if (minPlan === "agency" && p.isAgency) return true;
+    openUpgradeModal(minPlan, featureLabel);
+    return false;
+  }
+
+  function dispatchStudioWebhook(eventName, payload) {
+    const p = getPlanInfo();
+    const url = (data && data.settings && data.settings.webhookUrl) || "";
+    if (!p.isAgency || !/^https:\/\/.+/i.test(url)) return;
+    if (window.VelaCloud && window.VelaCloud.triggerWebhook) {
+      window.VelaCloud.triggerWebhook(url, eventName, payload);
+    }
+  }
+
   function ensureSettings(obj) {
     const defaults = clone(window.VELA_SEED_DATA.settings);
     obj.settings = Object.assign(defaults, obj.settings || {});
@@ -94,6 +137,7 @@
     }
     const wSeed = clone(window.WORKSHOP_SEED || {});
     obj.workshop = Object.assign({}, wSeed, obj.workshop || {});
+    if (!Array.isArray(obj.workshop.teamMembers)) obj.workshop.teamMembers = [];
     const backfill = (list, seedList, fields) => (list || []).map((item) => {
       const src = (seedList || []).find((s) => s.id === item.id) || {};
       const out = Object.assign({}, item);
@@ -117,7 +161,8 @@
     try {
       const pickedPlan = localStorage.getItem("vela_selected_plan");
       if (pickedPlan) {
-        obj.settings.plan = pickedPlan;
+        if (!isCloud) obj.settings.plan = pickedPlan;
+        else if (pickedPlan !== "starter") pendingPickedPlan = pickedPlan;
         localStorage.removeItem("vela_selected_plan");
       }
     } catch (e) {}
@@ -170,7 +215,7 @@
 
   function applyBranding() {
     if (!data || !data.settings) return;
-    const hex = data.settings.accentHex || "#f5b971";
+    const hex = getPlanInfo().isPro ? (data.settings.accentHex || "#f5b971") : "#f5b971";
     document.documentElement.style.setProperty("--accent-amber", hex);
   }
 
@@ -237,7 +282,7 @@
   }
 
   function studioBrandMarkHtml() {
-    if (data.settings.logoDataUrl) {
+    if (getPlanInfo().isPro && data.settings.logoDataUrl) {
       return `<span class="brand-mark" style="overflow:hidden;padding:0;background:transparent;"><img src="${data.settings.logoDataUrl}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:9px;" /></span>`;
     }
     return `<span class="brand-mark"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M4.5 18.75L12 4.25L19.5 18.75L12 14.35L4.5 18.75Z" fill="currentColor"/></svg></span>`;
@@ -311,6 +356,7 @@
   }
 
   function exportInvoicesCsv() {
+    if (!requirePlan("pro", "CSV accounting invoice exports unlock on Pro Studio (or 14-day Free Trial).")) return;
     const header = ["Invoice #", "Client", "Issue Date", "Due Date", "Status", "Subtotal (USD)", "Tax %", "Grand Total (USD)"];
     const tax = Number(data.settings.taxRate) || 0;
     const rows = data.invoices.map((i) => {
@@ -757,6 +803,7 @@
   }
 
   function renderClients() {
+    const pInfo = getPlanInfo();
     const q = searchQuery.trim().toLowerCase();
     const list = data.clients.filter((c) => {
       if (roleMode === "client" && c.id !== previewClientId) return false;
@@ -765,8 +812,16 @@
     });
 
     return `
+      ${
+        pInfo.isStarter
+          ? `<div class="beat-banner" style="margin-bottom:14px;">
+               <div><strong>Starter Limit (${data.clients.length} / 2 client portals used):</strong> Upgrade to Pro Studio or start a 14-day Free Trial for unlimited clients &amp; custom logo.</div>
+               <button type="button" class="btn-sm-primary" data-upgrade-plan="pro">${pInfo.trialUsed ? "Upgrade Pro" : "Start 14-day Trial →"}</button>
+             </div>`
+          : ""
+      }
       <div class="filter-bar">
-        <div style="font-size:.86rem;color:var(--text-secondary)">${list.length} client portal${list.length === 1 ? "" : "s"} active</div>
+        <div style="font-size:.86rem;color:var(--text-secondary)">${list.length} client portal${list.length === 1 ? "" : "s"} active${pInfo.whiteLabel ? ` · <span class="verified-chip">Agency White-Label</span>` : ""}</div>
         ${roleMode === "freelancer" ? `<button class="btn-sm-primary" data-modal="new-client">${ICONS.plus} Add client</button>` : ""}
       </div>
       <div class="card-grid">
@@ -802,28 +857,39 @@
 
   function renderSettings() {
     const st = data.settings;
+    const pInfo = getPlanInfo();
     const isUsd = data.currency === "USD";
     const planLabel = {
-      starter: "Starter (Free)",
+      starter: "Starter (Free · 2 Portals)",
       pro: isUsd ? "Pro Studio ($19/mo)" : "Pro Studio (₹1,599/mo)",
       agency: isUsd ? "Agency ($49/mo)" : "Agency (₹4,116/mo)"
     };
+    const activePlanText = pInfo.trialActive
+      ? `Pro Trial (${pInfo.daysLeft} day${pInfo.daysLeft === 1 ? "" : "s"} left)`
+      : (planLabel[pInfo.effectivePlan] || pInfo.effectivePlan);
     const backendConnected = Boolean(st.supabaseUrl && st.supabaseAnonKey);
+    const members = (data.workshop && data.workshop.teamMembers) || [];
+    const baseAppUrl = `${window.location.origin}${window.location.pathname}`;
+    const agencyUrl = st.customSlug ? `${baseAppUrl}?studio=${encodeURIComponent(st.customSlug)}` : "";
 
     return `
       <div class="settings-grid">
         <div class="panel">
           <div class="panel-head">
-            <div><h2 class="panel-title">Studio Branding</h2><p class="panel-sub">Shows across sidebar, Client View &amp; PDF invoices</p></div>
+            <div><h2 class="panel-title">Studio Branding</h2><p class="panel-sub">Shows across sidebar, Client View &amp; PDF invoices${pInfo.isStarter ? ` · <span style="color:var(--accent-amber);">Logo &amp; Brand Color need Pro</span>` : ""}</p></div>
           </div>
           <form class="modal-form" id="brandingForm">
             <div style="display:flex;align-items:center;gap:12px;">
               <div class="logo-preview-box">
-                ${st.logoDataUrl ? `<img src="${st.logoDataUrl}" alt="Studio logo" />` : `<span style="font-weight:700;font-size:.85rem">${initials(st.studioName)}</span>`}
+                ${pInfo.isPro && st.logoDataUrl ? `<img src="${st.logoDataUrl}" alt="Studio logo" />` : `<span style="font-weight:700;font-size:.85rem">${initials(st.studioName)}</span>`}
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                <label class="btn-sm-secondary" style="cursor:pointer;">Upload Logo <input type="file" id="logoFileInput" accept="image/*" hidden /></label>
-                ${st.logoDataUrl ? `<button type="button" class="btn-sm-danger" id="removeLogoBtn">Remove</button>` : ""}
+                ${
+                  pInfo.isPro
+                    ? `<label class="btn-sm-secondary" style="cursor:pointer;">Upload Logo <input type="file" id="logoFileInput" accept="image/*" hidden /></label>
+                       ${st.logoDataUrl ? `<button type="button" class="btn-sm-danger" id="removeLogoBtn">Remove</button>` : ""}`
+                    : `<button type="button" class="btn-sm-secondary" data-upgrade-plan="pro">🔒 Upload Custom Logo (Pro)</button>`
+                }
                 <span style="font-size:.72rem;color:var(--text-muted)">PNG/JPG up to 1MB</span>
               </div>
             </div>
@@ -833,9 +899,9 @@
             </div>
             <div class="field"><label class="field-label">Business address / GSTIN</label><input class="modal-input" name="businessAddress" value="${esc(st.businessAddress)}" /></div>
             <div class="field">
-              <label class="field-label">Accent color</label>
+              <label class="field-label">Accent color ${pInfo.isStarter ? `<span class="status-pill status--pending" style="margin-left:6px;">Pro Feature</span>` : ""}</label>
               <div class="swatch-row">
-                ${ACCENT_SWATCHES.map((sw) => `<button type="button" class="swatch-btn ${st.accentHex === sw.hex ? "is-active" : ""}" style="background:${sw.hex}" title="${sw.name}" data-accent="${sw.hex}"></button>`).join("")}
+                ${ACCENT_SWATCHES.map((sw) => `<button type="button" class="swatch-btn ${((pInfo.isPro ? st.accentHex : "#f5b971") === sw.hex) ? "is-active" : ""}" style="background:${sw.hex}" title="${sw.name}${pInfo.isStarter ? " (Pro)" : ""}" data-accent="${sw.hex}"></button>`).join("")}
               </div>
             </div>
             <button type="submit" class="btn-sm-primary" style="align-self:flex-start;">Save branding</button>
@@ -858,17 +924,17 @@
 
         <div class="panel">
           <div class="panel-head">
-            <div><h2 class="panel-title">Subscription Comparison &amp; Billing</h2><p class="panel-sub">Current: <strong>${planLabel[st.plan] || st.plan}</strong>${isCloud ? " · Verified Card &amp; UPI Billing" : " · Demo Preview"}</p></div>
+            <div><h2 class="panel-title">Subscription &amp; Entitlements</h2><p class="panel-sub">Active: <strong>${esc(activePlanText)}</strong>${isCloud ? " · Verified Card &amp; UPI Billing" : " · Demo Preview (switch plans freely)"}</p></div>
           </div>
           <div class="plan-pill-row">
             ${[
-              ["starter", "Starter · Free", "2 clients · PDFs"],
-              ["pro", "Pro · ₹1,599/mo", "Unlimited · Custom logo · UPI"],
-              ["agency", "Agency · ₹4,116/mo", "8 seats · Priority · White-label"]
+              ["starter", "Starter · Free", "Max 2 clients · Standard"],
+              ["pro", "Pro · ₹1,599/mo", "Unlimited · Logo · 0% Fee"],
+              ["agency", "Agency · ₹4,116/mo", "8 seats · White-label · API"]
             ]
               .map(
                 ([id, name, desc]) => `
-              <button type="button" class="plan-choice ${st.plan === id ? "is-active" : ""}" data-select-plan="${id}">
+              <button type="button" class="plan-choice ${pInfo.effectivePlan === id ? "is-active" : ""}" data-select-plan="${id}">
                 <strong>${name}</strong><span>${desc}</span>
               </button>`
               )
@@ -877,11 +943,17 @@
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px;">
             <span class="status-pill status--blue">UPI · GPay · PhonePe · Paytm</span>
             <span class="status-pill status--completed">Cards · Visa · Mastercard · RuPay</span>
+            ${pInfo.trialActive ? `<span class="status-pill status--approved">Trial active: ${pInfo.daysLeft}d remaining</span>` : ""}
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">
             ${
-              isCloud && st.plan !== "agency"
-                ? `<button type="button" class="btn-sm-primary" data-upgrade-plan="${st.plan === "pro" ? "agency" : "pro"}">Upgrade with Card / UPI →</button>`
+              pInfo.isStarter && !pInfo.trialUsed
+                ? `<button type="button" class="btn-sm-success" data-start-pro-trial>Start 14-day Pro Trial (Free)</button>`
+                : ""
+            }
+            ${
+              isCloud && pInfo.effectivePlan !== "agency"
+                ? `<button type="button" class="btn-sm-primary" data-upgrade-plan="${pInfo.effectivePlan === "pro" ? "agency" : "pro"}">Upgrade with Card / UPI →</button>`
                 : ""
             }
             <button type="button" class="btn-sm-secondary" id="accountSecurityResetBtn">Send password reset email</button>
@@ -895,6 +967,126 @@
                    )
                    .join("")}`
               : ""
+          }
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">Agency Team &amp; Seats (${members.length} / 8)</h2>
+              <p class="panel-sub">${pInfo.isAgency ? "Invite designers, editors, or managers to share studio portals &amp; tasks" : "Exclusive to Agency plan (up to 8 team member seats)"}</p>
+            </div>
+            ${pInfo.isAgency ? `<span class="status-pill status--approved">${8 - members.length} seats left</span>` : `<span class="status-pill status--pending">Agency Only</span>`}
+          </div>
+          ${
+            pInfo.isAgency
+              ? `${
+                  pInfo.isOwner
+                    ? `<form class="modal-form" id="inviteTeamForm" style="margin-bottom:12px;">
+                         <div class="modal-grid-2">
+                           <input class="modal-input" name="memberName" placeholder="Teammate name (e.g. Kabir)" required />
+                           <input class="modal-input" name="memberEmail" type="email" placeholder="teammate@studio.com" required />
+                         </div>
+                         <div style="display:flex;gap:8px;align-items:center;">
+                           <select class="modal-select" name="memberRole" style="max-width:210px;">
+                             <option value="editor">Editor (Projects, Tasks, Files)</option>
+                             <option value="admin">Admin (Full Workspace Access)</option>
+                           </select>
+                           <button type="submit" class="btn-sm-primary" ${members.length >= 8 ? "disabled" : ""}>${members.length >= 8 ? "Seat limit reached (8/8)" : "+ Invite seat"}</button>
+                         </div>
+                       </form>`
+                    : `<div class="info-strip" style="margin-bottom:10px;">Joined as <strong>${esc(pInfo.workspaceRole.toUpperCase())}</strong>. Only the studio owner can add/remove seats.</div>`
+                }
+                 <div>
+                   ${
+                     members.length
+                       ? members
+                           .map(
+                             (m) => `<div class="action-item" style="margin-bottom:6px;flex-wrap:wrap;">
+                                <div class="action-item-info">
+                                  <strong>${esc(m.name)}</strong>
+                                  <span>${esc(m.email)} · <span class="status-pill ${m.status === "active" ? "status--approved" : "status--pending"}">${esc(m.status)}</span></span>
+                                </div>
+                                ${
+                                  pInfo.isOwner
+                                    ? `<div style="display:flex;gap:6px;align-items:center;">
+                                         <select class="task-status-select" data-team-role="${esc(m.id)}">
+                                           <option value="editor" ${m.role === "editor" ? "selected" : ""}>Editor</option>
+                                           <option value="admin" ${m.role === "admin" ? "selected" : ""}>Admin</option>
+                                         </select>
+                                         <button type="button" class="btn-sm-danger" data-team-remove="${esc(m.id)}">Remove</button>
+                                       </div>`
+                                    : `<span class="status-pill status--blue">${esc(m.role)}</span>`
+                                }
+                              </div>`
+                           )
+                           .join("")
+                       : `<div style="font-size:.8rem;color:var(--text-muted);padding:10px 0;">No teammates invited yet — add up to 8 members above.</div>`
+                   }
+                 </div>`
+              : `<div class="empty-state" style="padding:20px;">
+                   <p style="margin:0 0 10px;">Add up to 8 designers, video editors, and project managers to collaborate inside your Agency workspace.</p>
+                   <button type="button" class="btn-sm-primary" data-upgrade-plan="agency">Unlock 8 Team Seats →</button>
+                 </div>`
+          }
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">Agency White-Label, Branded URL &amp; API</h2>
+              <p class="panel-sub">${pInfo.isAgency ? "100% Zero Vela branding across invoices, client portals &amp; webhooks" : "Remove all Vela branding, unlock ?studio= URL &amp; API webhooks"}</p>
+            </div>
+            ${pInfo.isAgency ? `<span class="verified-chip">White-Label ON</span>` : `<span class="status-pill status--pending">Agency Only</span>`}
+          </div>
+          ${
+            pInfo.isAgency
+              ? `<form class="modal-form" id="agencyConfigForm">
+                   <div class="modal-grid-2">
+                     <div class="field">
+                       <label class="field-label">Branded Studio Portal Slug (?studio=)</label>
+                       <input class="modal-input" name="customSlug" value="${esc(st.customSlug || "")}" placeholder="e.g. kovastudio" />
+                     </div>
+                     <div class="field">
+                       <label class="field-label">Custom Domain Request (CNAME)</label>
+                       <input class="modal-input" name="customDomain" value="${esc(st.customDomain || "")}" placeholder="portal.youragency.com" />
+                     </div>
+                   </div>
+                   ${
+                     agencyUrl
+                       ? `<div class="invite-box" style="margin-top:0;">
+                            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                              <span style="font-size:.76rem;color:var(--text-secondary);">Live White-Label Hub: <code>${esc(agencyUrl)}</code></span>
+                              <div style="display:flex;gap:6px;">
+                                <button type="button" class="btn-sm-secondary" id="copyAgencyUrlBtn">Copy URL</button>
+                                <a class="btn-sm-secondary" href="${esc(agencyUrl)}" target="_blank" rel="noopener">Preview Hub →</a>
+                              </div>
+                            </div>
+                          </div>`
+                       : ""
+                   }
+                   <div class="field">
+                     <label class="field-label">Automation Webhook URL (Zapier / Make / n8n)</label>
+                     <input class="modal-input" name="webhookUrl" type="url" value="${esc(st.webhookUrl || "")}" placeholder="https://hooks.zapier.com/..." />
+                     <span style="font-size:.72rem;color:var(--text-muted);">Fires automatically on invoice payments &amp; deliverable approvals.</span>
+                   </div>
+                   <div class="field">
+                     <label class="field-label">Agency API Key</label>
+                     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                       <input class="modal-input" id="agencyApiKeyInput" readonly value="${esc(st.apiKey || "Click Generate Key →")}" style="flex:1;min-width:180px;font-family:monospace;font-size:.8rem;" />
+                       <button type="button" class="btn-sm-secondary" id="regenApiKeyBtn">Generate / Rotate Key</button>
+                       ${st.apiKey ? `<button type="button" class="btn-sm-secondary" id="copyApiKeyBtn">Copy</button>` : ""}
+                     </div>
+                   </div>
+                   <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                     <button type="submit" class="btn-sm-primary">Save Agency settings</button>
+                     ${st.webhookUrl ? `<button type="button" class="btn-sm-secondary" id="testWebhookBtn">Send Test Webhook</button>` : ""}
+                   </div>
+                 </form>`
+              : `<div class="empty-state" style="padding:20px;">
+                   <p style="margin:0 0 10px;">Agency removes "Powered by Vela Workshop" from every invoice &amp; portal, unlocks <code>?studio=yourname</code>, Webhook triggers, and Studio API keys.</p>
+                   <button type="button" class="btn-sm-primary" data-upgrade-plan="agency">Launch Agency (₹4,116/mo) →</button>
+                 </div>`
           }
         </div>
 
@@ -928,7 +1120,7 @@
 
   function workshopCtx() {
     return {
-      data, session, isCloud, roleMode, searchQuery,
+      data, session, isCloud, roleMode, searchQuery, planInfo: getPlanInfo(),
       esc, uid, money, initials, safeUrl, saveData, renderShell,
       showModal, closeModal, toast,
       setActivePage: (page) => { activePage = page; renderShell(); }
@@ -1024,8 +1216,17 @@
     else if (activePage === "admin" && ws) bodyHtml = ws.renderAdmin(ctx);
 
     const theme = window.VelaUI ? window.VelaUI.getTheme() : "dark";
+    const pInfo = getPlanInfo();
     const previewClient = previewClientId ? getClient(previewClientId) : null;
     const clientBannerLabel = previewClient && previewClient.name ? previewClient.company : data.settings.studioName;
+    const studiosAvail = (data.settings.availableStudios || []).length > 1 ? data.settings.availableStudios : null;
+    const planChipLabel = pInfo.trialActive
+      ? `Pro Trial (${pInfo.daysLeft}d)`
+      : pInfo.effectivePlan === "agency"
+      ? "Agency · White-Label"
+      : pInfo.effectivePlan === "pro"
+      ? "Pro Studio"
+      : "Starter Free";
 
     el.innerHTML = `
       <div class="sidebar-scrim" data-close-nav></div>
@@ -1037,6 +1238,16 @@
             <span>${esc(data.settings.tagline)}</span>
           </div>
         </div>
+
+        ${
+          studiosAvail && !publicPortalSlug
+            ? `<div style="margin-bottom:8px;">
+                 <select class="currency-select" id="studioWorkspaceSelect" style="width:100%;" aria-label="Switch studio workspace">
+                   ${studiosAvail.map((s) => `<option value="${esc(s.studioId)}" ${s.studioId === data.settings.activeStudioId ? "selected" : ""}>${esc(s.studioName)} (${esc(s.role)})</option>`).join("")}
+                 </select>
+               </div>`
+            : ""
+        }
 
         ${
           publicPortalSlug
@@ -1067,10 +1278,11 @@
         </nav>
 
         <div class="sidebar-footer">
-          <div style="font-size:.69rem;font-weight:600;padding:5px 9px;border-radius:8px;display:flex;align-items:center;gap:6px;background:${isCloud || publicPortalSlug ? "rgba(45,212,167,0.12)" : "var(--surface)"};color:${isCloud || publicPortalSlug ? "var(--accent-success)" : "var(--text-muted)"};border:1px solid ${isCloud || publicPortalSlug ? "rgba(45,212,167,0.28)" : "var(--border)"};">
-            <span style="width:6px;height:6px;border-radius:50%;background:currentColor;"></span>
-            <span>${publicPortalSlug ? "Live Client Portal" : isCloud ? "Cloud Synced (Supabase)" : "Local Mode · Demo Ready"}</span>
+          <div style="font-size:.69rem;font-weight:600;padding:5px 9px;border-radius:8px;display:flex;align-items:center;justify-content:space-between;gap:6px;background:${isCloud || publicPortalSlug ? "rgba(45,212,167,0.12)" : "var(--surface)"};color:${isCloud || publicPortalSlug ? "var(--accent-success)" : "var(--text-muted)"};border:1px solid ${isCloud || publicPortalSlug ? "rgba(45,212,167,0.28)" : "var(--border)"};">
+            <span style="display:flex;align-items:center;gap:6px;"><span style="width:6px;height:6px;border-radius:50%;background:currentColor;"></span>${publicPortalSlug ? "Live Client Portal" : isCloud ? "Cloud Synced" : "Demo Ready"}</span>
+            <span style="opacity:.85;">${esc(planChipLabel)}</span>
           </div>
+          ${(publicPortalSlug || roleMode === "client") && !pInfo.whiteLabel ? `<div style="font-size:.67rem;text-align:center;color:var(--text-muted);padding:2px 0;">Powered by Vela Workshop</div>` : ""}
           <div class="sidebar-mini-actions">
             <button class="mini-pill-btn" data-toggle-theme>${ICONS.sun} ${theme === "dark" ? "Light" : "Dark"}</button>
             ${publicPortalSlug ? "" : `<button class="mini-pill-btn" data-back-landing title="View public landing & pricing page">Website</button>`}
@@ -1282,6 +1494,101 @@
       });
     }
 
+    const wsSel = document.getElementById("studioWorkspaceSelect");
+    if (wsSel) {
+      wsSel.addEventListener("change", async (e) => {
+        if (isCloud && window.VelaCloud) {
+          window.VelaCloud.switchStudioWorkspace(e.target.value);
+          toast("Switching studio workspace…", "info");
+          await openStudio(session);
+        }
+      });
+    }
+
+    const inviteForm = document.getElementById("inviteTeamForm");
+    if (inviteForm) {
+      inviteForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!requirePlan("agency", "Team seats unlock on Agency plan.")) return;
+        const members = (data.workshop && data.workshop.teamMembers) || [];
+        if (members.length >= 8) { toast("Agency supports up to 8 team member seats.", "error"); return; }
+        const name = inviteForm.memberName.value.trim();
+        const email = inviteForm.memberEmail.value.trim().toLowerCase();
+        const role = inviteForm.memberRole.value === "admin" ? "admin" : "editor";
+        if (!email) return;
+        if (members.some((m) => m.email.toLowerCase() === email)) { toast("Teammate is already invited.", "info"); return; }
+        let newMember = { id: uid("mem"), name: name || email.split("@")[0], email, role, status: "invited", createdAt: new Date().toISOString().slice(0, 10) };
+        if (isCloud && window.VelaCloud) {
+          const res = await window.VelaCloud.inviteTeamMember(email, name, role);
+          if (res.error || !res.data) { toast(res.error || "Could not invite teammate", "error"); return; }
+          newMember = res.data;
+        }
+        (data.workshop.teamMembers ||= []).push(newMember);
+        logActivity(`Invited teammate ${newMember.name} (${role})`, "success");
+        saveData();
+        renderShell();
+        toast(`Seat assigned to ${newMember.email}! They get access on sign-in.`, "success");
+      });
+    }
+
+    const agencyForm = document.getElementById("agencyConfigForm");
+    if (agencyForm) {
+      agencyForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!requirePlan("agency", "Agency branding & webhook configuration require the Agency plan.")) return;
+        data.settings.customSlug = agencyForm.customSlug.value.trim().toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 36);
+        data.settings.customDomain = agencyForm.customDomain.value.trim();
+        data.settings.webhookUrl = agencyForm.webhookUrl.value.trim();
+        if (isCloud && window.VelaCloud) {
+          const res = await window.VelaCloud.updateSettings(data.settings, data.currency);
+          if (res && !res.ok) { toast(res.error || "Could not save slug (may already be taken)", "error"); return; }
+        }
+        saveData();
+        renderShell();
+        toast("Agency portal & webhook settings saved!", "success");
+      });
+    }
+
+    const regenKeyBtn = document.getElementById("regenApiKeyBtn");
+    if (regenKeyBtn) {
+      regenKeyBtn.addEventListener("click", async () => {
+        if (!requirePlan("agency", "Studio API keys unlock on the Agency plan.")) return;
+        if (isCloud && window.VelaCloud) {
+          const res = await window.VelaCloud.regenerateApiKey();
+          if (!res || !res.ok) { toast((res && res.error) || "Could not generate API key", "error"); return; }
+          data.settings.apiKey = res.apiKey;
+        } else {
+          data.settings.apiKey = `vw_live_${uid("key")}_${Math.random().toString(36).slice(2, 10)}`;
+        }
+        saveData();
+        renderShell();
+        toast("New Agency API key generated!", "success");
+      });
+    }
+
+    const copyKeyBtn = document.getElementById("copyApiKeyBtn");
+    if (copyKeyBtn) {
+      copyKeyBtn.addEventListener("click", () => copyText(data.settings.apiKey || "", "Copied Agency API key!"));
+    }
+
+    const copyAgencyBtn = document.getElementById("copyAgencyUrlBtn");
+    if (copyAgencyBtn) {
+      copyAgencyBtn.addEventListener("click", () => {
+        const u = `${window.location.origin}${window.location.pathname}?studio=${encodeURIComponent(data.settings.customSlug || "")}`;
+        copyText(u, "Copied White-Label Agency Hub link!");
+      });
+    }
+
+    const testHookBtn = document.getElementById("testWebhookBtn");
+    if (testHookBtn) {
+      testHookBtn.addEventListener("click", async () => {
+        if (!requirePlan("agency", "Webhooks require the Agency plan.")) return;
+        if (!window.VelaCloud) return;
+        const res = await window.VelaCloud.triggerWebhook(data.settings.webhookUrl, "studio.test_ping", { studio: data.settings.studioName });
+        toast(res.ok ? "Test webhook event dispatched!" : (res.error || "Enter a valid https:// webhook URL"), res.ok ? "success" : "error");
+      });
+    }
+
     const importInput = document.getElementById("importJsonInput");
     if (importInput) {
       importInput.addEventListener("change", (e) => {
@@ -1320,10 +1627,31 @@
       </div>`;
   }
 
-  function openUpgradeModal(defaultPlan = "pro") {
+  async function activateProTrial() {
+    const pInfo = getPlanInfo();
+    if (pInfo.trialUsed) { toast("14-day Pro Trial has already been used on this studio.", "info"); return; }
+    if (isCloud && window.VelaCloud) {
+      const res = await window.VelaCloud.startProTrial();
+      if (!res || !res.ok) { toast((res && res.error) || "Could not start trial", "error"); return; }
+      data.settings.trialEndsAt = res.trialEndsAt;
+      data.settings.effectivePlan = "pro";
+    } else {
+      data.settings.trialEndsAt = new Date(Date.now() + 14 * 86400000).toISOString();
+      data.settings.effectivePlan = "pro";
+    }
+    data.settings.trialUsed = true;
+    logActivity("Started 14-day Pro Studio free trial", "success");
+    saveData();
+    closeModal();
+    renderShell();
+    toast("14-Day Pro Studio Trial active! Unlimited portals, custom logo & 0% fee unlocked.", "success", 5000);
+  }
+
+  function openUpgradeModal(defaultPlan = "pro", reasonMsg = "") {
     let selPlan = defaultPlan === "agency" ? "agency" : "pro";
     let selCycle = "monthly";
     let selCur = data.currency === "USD" ? "USD" : "INR";
+    const pInfo = getPlanInfo();
 
     const prices = {
       pro: { monthly: { INR: "₹1,599", USD: "$19" }, yearly: { INR: "₹15,350", USD: "$182" } },
@@ -1341,12 +1669,13 @@
           <button class="modal-close" data-close-modal aria-label="Close">${ICONS.close}</button>
         </div>
         <div class="modal-form">
+          ${reasonMsg ? `<div class="beat-banner" style="margin:0;padding:10px 12px;font-size:.8rem;"><span>🔒 ${esc(reasonMsg)}</span></div>` : ""}
           <div class="modal-grid-2">
             <button type="button" class="plan-choice ${selPlan === "pro" ? "is-active" : ""}" data-chk-plan="pro">
-              <strong>Pro Studio</strong><span>Unlimited clients &amp; branding</span>
+              <strong>Pro Studio</strong><span>Unlimited clients, logo &amp; 0% fee</span>
             </button>
             <button type="button" class="plan-choice ${selPlan === "agency" ? "is-active" : ""}" data-chk-plan="agency">
-              <strong>Agency</strong><span>8 seats + white-label domain</span>
+              <strong>Agency</strong><span>8 seats, white-label &amp; API</span>
             </button>
           </div>
           <div class="modal-grid-2">
@@ -1372,10 +1701,14 @@
           <div id="manualUpiFallbackBox" hidden class="invite-box" style="margin-top:4px;"></div>
           <div class="modal-actions">
             <button type="button" class="btn-sm-secondary" data-close-modal>Cancel</button>
+            ${selPlan === "pro" && pInfo.isStarter && !pInfo.trialUsed ? `<button type="button" class="btn-sm-success" id="startProTrialBtn">Start 14-day Free Trial</button>` : ""}
             <button type="button" class="btn-sm-primary" id="startRzpBtn">Pay ${label} securely →</button>
           </div>
         </div>
       `);
+
+      const trialBtn = document.getElementById("startProTrialBtn");
+      if (trialBtn) trialBtn.addEventListener("click", activateProTrial);
 
       modalRoot().querySelectorAll("[data-chk-plan]").forEach((b) =>
         b.addEventListener("click", () => { selPlan = b.dataset.chkPlan; draw(); })
@@ -1632,8 +1965,16 @@
           </div>`).join("") || `<div style="font-size:.78rem;color:var(--text-muted);margin-bottom:6px;">No tasks added yet.</div>`}
         ${
           roleMode === "freelancer"
-            ? `<form id="addTaskForm" style="display:flex;gap:6px;margin-top:6px;">
-                 <input class="modal-input" name="title" placeholder="New task…" style="height:34px;padding:0 10px;" required />
+            ? `<form id="addTaskForm" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+                 <input class="modal-input" name="title" placeholder="New task…" style="flex:1;min-width:140px;height:34px;padding:0 10px;" required />
+                 ${
+                   (data.workshop.teamMembers || []).length
+                     ? `<select class="task-status-select" name="assignee" style="height:34px;">
+                          <option value="${esc(session.name)}">${esc(session.name)} (Owner)</option>
+                          ${data.workshop.teamMembers.map((m) => `<option value="${esc(m.name)}">${esc(m.name)}</option>`).join("")}
+                        </select>`
+                     : ""
+                 }
                  <button type="submit" class="btn-sm-secondary">Add task</button>
                </form>`
             : ""
@@ -1755,7 +2096,8 @@
         e.preventDefault();
         const title = e.target.title.value.trim();
         if (!title) return;
-        const tk = { id: uid("tsk"), projectId: p.id, title, assignee: session.name, priority: "Medium", dueDate: p.dueDate || "", status: "Todo" };
+        const assignee = e.target.assignee ? e.target.assignee.value : session.name;
+        const tk = { id: uid("tsk"), projectId: p.id, title, assignee, priority: "Medium", dueDate: p.dueDate || "", status: "Todo" };
         if (isCloud && window.VelaCloud) {
           const created = await window.VelaCloud.createTask(tk);
           if (created) tk.id = created.id;
@@ -1807,6 +2149,7 @@
     if (!inv) return;
     const c = getClient(inv.clientId);
     const p = getProject(inv.projectId);
+    const pInfo = getPlanInfo();
     const taxRate = Number(data.settings.taxRate) || 0;
     const taxUsd = inv.amountUsd * (taxRate / 100);
     const totalUsd = inv.amountUsd + taxUsd;
@@ -1820,7 +2163,7 @@
       <div class="invoice-paper">
         <div class="inv-paper-head">
           <div style="display:flex;gap:12px;align-items:center;">
-            ${data.settings.logoDataUrl ? `<img src="${data.settings.logoDataUrl}" alt="" style="width:40px;height:40px;border-radius:8px;object-fit:cover;" />` : ""}
+            ${pInfo.isPro && data.settings.logoDataUrl ? `<img src="${data.settings.logoDataUrl}" alt="" style="width:40px;height:40px;border-radius:8px;object-fit:cover;" />` : ""}
             <div>
               <h3>${esc(data.settings.studioName)}</h3>
               <div style="font-size:.76rem;color:#71717a;margin-top:2px;">${esc(data.settings.businessAddress)}</div>
@@ -1829,7 +2172,7 @@
           <div style="text-align:right">
             ${inv.status === "Paid" ? `<div class="inv-paid-stamp" style="margin-bottom:4px;">PAID ✓</div>` : ""}
             <div style="font-weight:700;font-size:.95rem">${esc(inv.number)}</div>
-            <div style="font-size:.74rem;color:#71717a">Status: ${esc(inv.status)} · 0% Platform Fee</div>
+            <div style="font-size:.74rem;color:#71717a">Status: ${esc(inv.status)} · ${pInfo.isPro ? "0% Platform Fee" : "Starter Plan"}</div>
           </div>
         </div>
         <div style="display:flex;justify-content:space-between;gap:12px;font-size:.8rem;margin-bottom:14px;">
@@ -1851,6 +2194,7 @@
                </div>`
             : ""
         }
+        ${!pInfo.whiteLabel ? `<div style="margin-top:14px;padding-top:10px;border-top:1px solid #e4e4e7;font-size:.7rem;color:#a1a1aa;text-align:center;">Powered by Vela Workshop · Client &amp; Invoice Portal</div>` : ""}
       </div>
       <div class="modal-actions">
         ${inv.status !== "Paid" && upi.upiDeepLink ? `<a class="btn-sm-primary" href="${esc(upi.upiDeepLink)}">Pay UPI (₹${upi.inrAmount.toLocaleString("en-IN")})</a>` : ""}
@@ -2113,6 +2457,10 @@
   }
 
   function openNewClientModal() {
+    if (getPlanInfo().isStarter && (data.clients || []).length >= 2) {
+      requirePlan("pro", "Starter plan allows up to 2 client portals. Start your 14-day Pro Trial or upgrade for unlimited clients!");
+      return;
+    }
     showModal(`
       <div class="modal-head"><h2>Add Client</h2><button class="modal-close" data-close-modal aria-label="Close">${ICONS.close}</button></div>
       <form class="modal-form" id="newClientForm">
@@ -2367,25 +2715,58 @@
 
       const accentBtn = target.closest("[data-accent]");
       if (accentBtn) {
+        if (!requirePlan("pro", "Custom brand accent colors unlock on Pro Studio (or 14-day Free Trial).")) return;
         data.settings.accentHex = accentBtn.dataset.accent;
         saveData();
+        if (isCloud && window.VelaCloud) window.VelaCloud.updateSettings(data.settings, data.currency);
         renderShell();
         toast("Accent color updated!", "success");
+        return;
+      }
+
+      if (target.closest("[data-start-pro-trial]")) {
+        activateProTrial();
+        return;
+      }
+
+      const rmMemBtn = target.closest("[data-team-remove]");
+      if (rmMemBtn) {
+        const memId = rmMemBtn.dataset.teamRemove;
+        if (isCloud && window.VelaCloud) {
+          const ok = await window.VelaCloud.removeTeamMember(memId);
+          if (!ok) { toast("Could not remove team seat", "error"); return; }
+        }
+        data.workshop.teamMembers = (data.workshop.teamMembers || []).filter((m) => m.id !== memId);
+        logActivity("Removed a team seat from workspace", "info");
+        saveData();
+        renderShell();
+        toast("Team seat removed.", "info");
         return;
       }
 
       const planBtn = target.closest("[data-select-plan]");
       if (planBtn) {
         const picked = planBtn.dataset.selectPlan;
-        if (isCloud && picked !== data.settings.plan && picked !== "starter") {
+        const pInfo = getPlanInfo();
+        if (isCloud && picked !== pInfo.effectivePlan && picked !== "starter") {
           openUpgradeModal(picked);
           return;
         }
-        if (isCloud && picked === "starter" && data.settings.plan !== "starter") {
+        if (isCloud && picked === "starter" && pInfo.basePlan !== "starter") {
           toast("Contact billing to downgrade your active subscription.", "info");
           return;
         }
-        data.settings.plan = picked;
+        if (!isCloud) {
+          data.settings.plan = picked;
+          data.settings.effectivePlan = picked;
+          if (picked === "starter") data.settings.trialEndsAt = "";
+          if (picked === "agency" && !(data.workshop.teamMembers || []).length) {
+            data.workshop.teamMembers = [
+              { id: "mem_demo1", name: "Rohan Deshmukh", email: "rohan@velaworkshop.app", role: "editor", status: "active", createdAt: "2026-12-01" },
+              { id: "mem_demo2", name: "Ananya Verma", email: "ananya@velaworkshop.app", role: "admin", status: "active", createdAt: "2026-12-05" }
+            ];
+          }
+        }
         saveData();
         renderShell();
         toast(`Switched preview plan to ${picked.toUpperCase()}`, "success");
@@ -2445,6 +2826,7 @@
 
       const remindInv = target.closest("[data-remind-inv]");
       if (remindInv) {
+        if (!requirePlan("pro", "1-click WhatsApp & Email reminders unlock on Pro Studio (or 14-day Free Trial).")) return;
         const inv = data.invoices.find((i) => i.id === remindInv.dataset.remindInv);
         if (!inv) return;
         const c = getClient(inv.clientId);
@@ -2461,6 +2843,7 @@
 
       const remindDel = target.closest("[data-remind-del]");
       if (remindDel) {
+        if (!requirePlan("pro", "1-click WhatsApp & Email reminders unlock on Pro Studio (or 14-day Free Trial).")) return;
         const d = data.deliverables.find((x) => x.id === remindDel.dataset.remindDel);
         if (!d) return;
         const p = getProject(d.projectId);
@@ -2490,6 +2873,7 @@
             window.VelaCloud.updateDeliverable(d.id, "Approved");
             window.VelaCloud.logActivity(`Approved deliverable: ${d.title} (${d.version})`, "success");
           }
+          dispatchStudioWebhook("deliverable.approved", { deliverableId: d.id, title: d.title, version: d.version });
           closeModal();
           renderShell();
           if (approveBtn.dataset.reopenProject) openProjectDrawer(approveBtn.dataset.reopenProject);
@@ -2519,6 +2903,7 @@
             window.VelaCloud.markInvoicePaid(inv.id, paidInr, "UPI / Card", `${inv.number} confirmed`);
             window.VelaCloud.logActivity(`${inv.number} marked Paid (${money(invoiceGrandTotalUsd(inv))})`, "success");
           }
+          dispatchStudioWebhook("invoice.paid", { invoiceNumber: inv.number, amountInr: paidInr });
           closeModal();
           renderShell();
           toast(`${inv.number} marked Paid!`, "success");
@@ -2574,6 +2959,19 @@
     });
 
     document.addEventListener("change", async (e) => {
+      const roleSel = e.target.closest("[data-team-role]");
+      if (roleSel) {
+        const memId = roleSel.dataset.teamRole;
+        const newRole = roleSel.value === "admin" ? "admin" : "editor";
+        const mem = (data.workshop.teamMembers || []).find((m) => m.id === memId);
+        if (mem) {
+          mem.role = newRole;
+          if (isCloud && window.VelaCloud) await window.VelaCloud.updateTeamMemberRole(memId, newRole);
+          saveData();
+          toast(`Updated ${mem.name}'s role to ${newRole}`, "success");
+        }
+        return;
+      }
       const tkSel = e.target.closest("[data-task-status]");
       if (tkSel) {
         const [pId, tId] = tkSel.dataset.taskStatus.split(":");
@@ -2683,6 +3081,13 @@
     renderShell();
     if (delMatch) openDeliverablePreview(decodeURIComponent(delMatch[1]));
     else if (prjMatch) openProjectDrawer(decodeURIComponent(prjMatch[1]));
+    if (isCloud && pendingPickedPlan && getPlanInfo().isStarter) {
+      const targetPlan = pendingPickedPlan;
+      pendingPickedPlan = null;
+      openUpgradeModal(targetPlan, "Activate your selected plan (or start your 14-day Pro Trial) to unlock paid features.");
+    } else {
+      pendingPickedPlan = null;
+    }
   }
 
   async function openPublicPortal(slug) {
@@ -2729,6 +3134,45 @@
     return true;
   }
 
+  function renderPublicPackagesHtml(services, selectedTiers, emptyMsg) {
+    return (services || []).map((srv) => {
+      const pkgs = srv.packages || {};
+      const tKey = selectedTiers[srv.id] || (pkgs.standard ? "standard" : "basic");
+      const p = pkgs[tKey] || { priceInr: 15000, days: 7, deliverables: "" };
+      return `
+        <article class="project-card" style="cursor:default;">
+          <div class="card-eyebrow">${esc(srv.category)} · ${p.days || 7} days</div>
+          <h3 class="card-title">${esc(srv.title)}</h3>
+          <p class="card-desc">${esc(srv.summary)}</p>
+          <div class="tier-grid">
+            ${["basic", "standard", "premium"].filter((k) => pkgs[k]).map((k) => `
+              <button type="button" class="tier-box ${tKey === k ? "is-selected" : ""}" data-pub-tier="${esc(srv.id)}:${k}">
+                <span>${esc(pkgs[k].label || k)}</span>
+                <strong>₹${(Number(pkgs[k].priceInr) || 0).toLocaleString("en-IN")}</strong>
+                <small>${pkgs[k].days}d</small>
+              </button>`).join("")}
+          </div>
+          ${p.deliverables ? `<div style="font-size:.78rem;color:var(--text-secondary);padding:9px 11px;border-radius:10px;background:var(--surface);border:1px solid var(--border);">${esc(p.deliverables)}</div>` : ""}
+          <div class="card-meta-row">
+            <strong>₹${(Number(p.priceInr) || 0).toLocaleString("en-IN")} <span style="font-weight:400;color:var(--text-muted)">(${esc(p.label || tKey)})</span></strong>
+            <span class="trust-chip trust-chip--emerald">0% Commission</span>
+          </div>
+        </article>`;
+    }).join("") || `<div class="empty-state">${emptyMsg}</div>`;
+  }
+
+  function renderPublicReviewsHtml(reviews, badgeText) {
+    return (reviews || []).map((rv) => `
+      <article class="project-card" style="cursor:default;">
+        <div class="card-head-row">
+          <div><div class="card-eyebrow">${esc(rv.projectTitle || "Verified Project")}</div><strong>${esc(rv.reviewerName || "Client")}</strong></div>
+          <span class="stars">${"★".repeat(Math.max(1, Math.min(5, Math.round(rv.rating || 5))))}</span>
+        </div>
+        <p class="card-desc" style="-webkit-line-clamp:4;">"${esc(rv.comment)}"</p>
+        <div class="card-meta-row"><span>${esc(rv.createdAt || "")}</span><span class="verified-chip">${esc(badgeText)}</span></div>
+      </article>`).join("");
+  }
+
   async function openPublicTalent(talentId) {
     let payload = null;
     if (window.VelaCloud && window.VelaCloud.isConfigured() && /^[0-9a-f-]{36}$/i.test(talentId)) {
@@ -2759,40 +3203,8 @@
     const selectedTiers = {};
 
     const drawShowcase = () => {
-      const pkgHtml = (payload.services || []).map((srv) => {
-        const pkgs = srv.packages || {};
-        const tKey = selectedTiers[srv.id] || (pkgs.standard ? "standard" : "basic");
-        const p = pkgs[tKey] || { priceInr: 15000, days: 7, deliverables: "" };
-        return `
-          <article class="project-card" style="cursor:default;">
-            <div class="card-eyebrow">${esc(srv.category)} · ${p.days || 7} days</div>
-            <h3 class="card-title">${esc(srv.title)}</h3>
-            <p class="card-desc">${esc(srv.summary)}</p>
-            <div class="tier-grid">
-              ${["basic", "standard", "premium"].filter((k) => pkgs[k]).map((k) => `
-                <button type="button" class="tier-box ${tKey === k ? "is-selected" : ""}" data-pub-tier="${esc(srv.id)}:${k}">
-                  <span>${esc(pkgs[k].label || k)}</span>
-                  <strong>₹${(Number(pkgs[k].priceInr) || 0).toLocaleString("en-IN")}</strong>
-                  <small>${pkgs[k].days}d</small>
-                </button>`).join("")}
-            </div>
-            ${p.deliverables ? `<div style="font-size:.78rem;color:var(--text-secondary);padding:9px 11px;border-radius:10px;background:var(--surface);border:1px solid var(--border);">${esc(p.deliverables)}</div>` : ""}
-            <div class="card-meta-row">
-              <strong>₹${(Number(p.priceInr) || 0).toLocaleString("en-IN")} <span style="font-weight:400;color:var(--text-muted)">(${esc(p.label || tKey)})</span></strong>
-              <span class="trust-chip trust-chip--emerald">0% Commission</span>
-            </div>
-          </article>`;
-      }).join("") || `<div class="empty-state">Ask ${esc(payload.fullName)} for a custom package quote.</div>`;
-
-      const revHtml = (payload.reviews || []).map((rv) => `
-        <article class="project-card" style="cursor:default;">
-          <div class="card-head-row">
-            <div><div class="card-eyebrow">${esc(rv.projectTitle || "Verified Project")}</div><strong>${esc(rv.reviewerName || "Client")}</strong></div>
-            <span class="stars">${"★".repeat(Math.max(1, Math.min(5, Math.round(rv.rating || 5))))}</span>
-          </div>
-          <p class="card-desc" style="-webkit-line-clamp:4;">"${esc(rv.comment)}"</p>
-          <div class="card-meta-row"><span>${esc(rv.createdAt || "")}</span><span class="verified-chip">✓ Verified Work</span></div>
-        </article>`).join("");
+      const pkgHtml = renderPublicPackagesHtml(payload.services, selectedTiers, `Ask ${esc(payload.fullName)} for a custom package quote.`);
+      const revHtml = renderPublicReviewsHtml(payload.reviews, "✓ Verified Work");
 
       r.innerHTML = `
         <div style="grid-column:1 / -1;min-height:100dvh;padding:32px clamp(16px,5vw,64px);max-width:1100px;margin:0 auto;width:100%;">
@@ -2852,6 +3264,100 @@
     return true;
   }
 
+  async function openAgencyPortal(studioSlug) {
+    let payload = null;
+    if (window.VelaCloud && window.VelaCloud.isConfigured() && window.VelaCloud.fetchAgencyPortal) {
+      payload = await window.VelaCloud.fetchAgencyPortal(studioSlug);
+    }
+    if (!payload) {
+      const seedSt = clone(window.VELA_SEED_DATA.settings);
+      const wSeed = clone(window.WORKSHOP_SEED || {});
+      if (String(studioSlug || "").toLowerCase() === String(seedSt.customSlug || "vela-studio").toLowerCase()) {
+        payload = {
+          studio: {
+            studioName: seedSt.studioName,
+            tagline: seedSt.tagline,
+            accentHex: seedSt.accentHex,
+            logoDataUrl: seedSt.logoDataUrl,
+            businessAddress: seedSt.businessAddress,
+            customSlug: studioSlug,
+            teamSeats: 3,
+            whiteLabel: true
+          },
+          profile: wSeed.profile,
+          services: wSeed.services || [],
+          portfolio: wSeed.portfolio || [],
+          reviews: wSeed.reviews || []
+        };
+      }
+    }
+    if (!payload || !payload.studio) {
+      toast("White-label Agency hub not found or plan inactive.", "error", 4500);
+      return false;
+    }
+
+    const r = root();
+    if (!r) return false;
+    if (landingEl()) landingEl().hidden = true;
+    authShell().hidden = true;
+    r.hidden = false;
+    const st = payload.studio;
+    const prof = payload.profile || {};
+    document.documentElement.style.setProperty("--accent-amber", st.accentHex || "#f5b971");
+    document.title = `${st.studioName} — Client & Project Hub`;
+    const selectedTiers = {};
+
+    const drawAgency = () => {
+      const pkgHtml = renderPublicPackagesHtml(payload.services, selectedTiers, `Contact ${esc(st.studioName)} for custom agency retainers.`);
+      const revHtml = renderPublicReviewsHtml(payload.reviews, "✓ Verified Delivery");
+
+      r.innerHTML = `
+        <div style="grid-column:1 / -1;min-height:100dvh;padding:32px clamp(16px,5vw,64px);max-width:1100px;margin:0 auto;width:100%;">
+          <header style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-bottom:20px;border-bottom:1px solid var(--border);margin-bottom:24px;">
+            <div class="landing-brand">
+              ${
+                st.logoDataUrl
+                  ? `<span class="brand-mark" style="overflow:hidden;padding:0;background:transparent;"><img src="${esc(st.logoDataUrl)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:9px;" /></span>`
+                  : `<span class="brand-mark" style="font-weight:800;font-size:.85rem;">${initials(st.studioName)}</span>`
+              }
+              <span>${esc(st.studioName)}</span>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <span class="verified-chip">${st.teamSeats || 1}-Person Agency Team</span>
+              <a class="btn-sm-primary" href="${esc(window.location.pathname)}">Start Project →</a>
+            </div>
+          </header>
+
+          <section class="panel" style="margin-bottom:20px;">
+            <h1 style="margin:0 0 6px;font-size:1.55rem;">${esc(st.studioName)}</h1>
+            <div style="color:var(--text-secondary);font-size:.95rem;margin-bottom:10px;">${esc(st.tagline || prof.headline || "Dedicated Digital Agency")}</div>
+            <p style="margin:0 0 12px;color:var(--text-secondary);line-height:1.6;">${esc(prof.bio || "Full-service creative studio managing client milestones, deliverables, and transparent retainers.")}</p>
+            ${st.businessAddress ? `<div style="font-size:.78rem;color:var(--text-muted);">${esc(st.businessAddress)}</div>` : ""}
+          </section>
+
+          <h2 style="font-size:1.05rem;margin:0 0 12px;">Agency Retainers &amp; Packages</h2>
+          <div class="card-grid" style="margin-bottom:24px;">${pkgHtml}</div>
+
+          <h2 style="font-size:1.05rem;margin:0 0 12px;">Selected Agency Work</h2>
+          <div class="portfolio-grid" style="margin-bottom:24px;">
+            ${(payload.portfolio || []).map((pf) => `<article class="portfolio-tile"><div class="portfolio-thumb">${pf.imageUrl ? `<img src="${esc(pf.imageUrl)}" alt="" />` : `<span>Sample</span>`}</div><div style="padding:14px;"><div class="card-eyebrow">${esc(pf.category)}</div><strong>${esc(pf.title)}</strong><p style="font-size:.77rem;color:var(--text-secondary);">${esc(pf.summary)}</p></div></article>`).join("") || `<div class="empty-state">No public case studies added yet.</div>`}
+          </div>
+
+          ${revHtml ? `<h2 style="font-size:1.05rem;margin:0 0 12px;">Client Testimonials (${(payload.reviews || []).length})</h2><div class="card-grid">${revHtml}</div>` : ""}
+        </div>`;
+
+      r.querySelectorAll("[data-pub-tier]").forEach((btn) =>
+        btn.addEventListener("click", () => {
+          const [sid, k] = btn.dataset.pubTier.split(":");
+          selectedTiers[sid] = k;
+          drawAgency();
+        })
+      );
+    };
+    drawAgency();
+    return true;
+  }
+
   async function closeStudio() {
     if (isCloud && window.VelaCloud) {
       await window.VelaCloud.signOut();
@@ -2871,6 +3377,11 @@
 
   async function restoreSession() {
     const params = new URLSearchParams(window.location.search);
+    const agencySlug = params.get("studio");
+    if (agencySlug) {
+      const ok = await openAgencyPortal(agencySlug);
+      if (ok) return;
+    }
     const talentId = params.get("talent");
     if (talentId) {
       const ok = await openPublicTalent(talentId);
@@ -2895,5 +3406,5 @@
     } catch (e) {}
   }
 
-  window.VelaStudio = { open: openStudio, close: closeStudio, restoreSession, openPublicPortal, openPublicTalent };
+  window.VelaStudio = { open: openStudio, close: closeStudio, restoreSession, openPublicPortal, openPublicTalent, openAgencyPortal };
 })();

@@ -54,7 +54,7 @@
         featured: true,
         cta: "Start 14-day free trial",
         features: [
-          "Unlimited clients & projects",
+          "Unlimited clients & projects (0% commission)",
           "Custom studio logo, name & brand color",
           "Razorpay / Stripe / UPI payment links",
           "1-click WhatsApp & Email reminders",
@@ -69,10 +69,10 @@
         cta: "Launch Agency",
         features: [
           "Everything in Pro Studio",
-          "Up to 8 team member seats",
-          "Custom domain (portal.yourstudio.com)",
-          "Supabase backend & API priority",
-          "White-label invoices with zero branding"
+          "Up to 8 team member seats & task roles",
+          "Branded studio URL (?studio=name) + domain config",
+          "Studio API key & automation webhooks",
+          "100% white-label invoices & portals"
         ]
       }
     ];
@@ -525,10 +525,10 @@
 
   window.VelaLanding = { show: showLanding, openAuth, launchDemo };
 
-  // Boot: respect ?portal=<slug> and active sessions before showing landing
+  // Boot: respect ?portal=<slug>, ?talent=<id>, ?studio=<slug> and active sessions before showing landing
   window.addEventListener("DOMContentLoaded", () => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("portal") || params.get("talent")) {
+    if (params.get("portal") || params.get("talent") || params.get("studio")) {
       if (landingEl()) landingEl().hidden = true;
       return;
     }

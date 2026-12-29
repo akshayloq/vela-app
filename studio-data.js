@@ -14,6 +14,12 @@ window.VELA_SEED_DATA = {
     upiId: "velaworkshop@upi",
     paymentLink: "https://razorpay.me/@velaworkshop",
     plan: "pro",
+    trialEndsAt: "",
+    trialUsed: false,
+    customSlug: "vela-studio",
+    customDomain: "",
+    webhookUrl: "",
+    apiKey: "",
     supabaseUrl: "",
     supabaseAnonKey: ""
   },
